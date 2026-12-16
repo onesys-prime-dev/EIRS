@@ -10,6 +10,7 @@ import {
   Post,
 } from '@nestjs/common';
 import type { z } from 'zod';
+import type { TenantClient } from '@eirs/db';
 import { auth, companyId } from '../../common/context.js';
 import { RequirePermission } from '../../common/decorators.js';
 import { TenantDb } from '../../common/tenant-db.js';
@@ -21,6 +22,16 @@ import { InvoiceService } from './invoice.service.js';
 /** The signed-in user as the invoice services see them. */
 export function currentActor(): Actor {
   return { companyId: companyId(), userId: auth().user.id, branchLimit: auth().branchId };
+}
+
+/** The branches a user may issue from. */
+export async function branchOptions(db: TenantClient, branchLimit: string | null) {
+  const branches = await db.branch.findMany({
+    where: { status: 'active', ...(branchLimit ? { id: branchLimit } : {}) },
+    orderBy: { branchCode: 'asc' },
+    select: { id: true, branchCode: true, name: true },
+  });
+  return { branches };
 }
 
 @Controller('api/drafts')
@@ -53,14 +64,8 @@ export class DraftsController {
   /** What the editor needs that a cashier cannot read elsewhere. Declared before :id. */
   @Get('options')
   @RequirePermission('invoice.create')
-  async options() {
-    const { branchLimit } = currentActor();
-    const rows = await this.tdb.get().branch.findMany({
-      where: { status: 'active', ...(branchLimit ? { id: branchLimit } : {}) },
-      orderBy: { branchCode: 'asc' },
-      select: { id: true, branchCode: true, name: true },
-    });
-    return { branches: rows };
+  options() {
+    return branchOptions(this.tdb.get(), currentActor().branchLimit);
   }
 
   @Get(':id')

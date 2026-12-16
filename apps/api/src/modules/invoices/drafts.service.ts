@@ -44,8 +44,17 @@ export class DraftsService {
     });
   }
 
-  /** Creates (no id) or replaces the content of a draft. */
-  async save(db: TenantClient, actor: Actor, input: DraftInput, draftId?: string): Promise<string> {
+  /**
+   * Creates (no id) or replaces the content of a draft. `asOf` is the date of the sale when it
+   * is not today (a replacement for a manual invoice).
+   */
+  async save(
+    db: TenantClient,
+    actor: Actor,
+    input: DraftInput,
+    draftId?: string,
+    asOf?: string,
+  ): Promise<string> {
     const { companyId, userId } = actor;
     if (actor.branchLimit && input.branchId !== actor.branchLimit) {
       throw new AppError('PERMISSION_DENIED', 'branchId', 'You can only work in your own branch.');
@@ -60,8 +69,14 @@ export class DraftsService {
         throw new AppError('NOT_FOUND', 'customerId', 'This customer is not available.');
       }
     }
+    if (input.referencesInvoiceId) {
+      const i = await db.invoice.findUnique({ where: { id: input.referencesInvoiceId } });
+      if (!i || (actor.branchLimit && i.branchId !== actor.branchLimit) || i.status !== 'issued') {
+        throw new AppError('NOT_FOUND', 'referencesInvoiceId', 'That invoice is not available.');
+      }
+    }
     const lines = await this.resolveLines(db, input);
-    await this.check(db, companyId, input, lines);
+    await this.check(db, companyId, input, lines, asOf ?? manilaDate());
 
     const id = draftId ?? uuidv7();
     const walkIn = !input.customerId;
@@ -82,6 +97,7 @@ export class DraftsService {
       buyerAddress: walkIn ? input.buyerAddress || null : null,
       buyerTinEnc: tin ? this.seal(companyId, 'invoice_drafts', 'buyer_tin', id, tin) : null,
       buyerBranchCode: tinBranch,
+      referencesInvoiceId: input.referencesInvoiceId ?? null,
       notes: input.notes || null,
       updatedBy: userId,
     };
@@ -163,6 +179,12 @@ export class DraftsService {
       throw new AppError('NOT_FOUND');
     }
     const { companyId } = actor;
+    const referenced = d.referencesInvoiceId
+      ? await db.invoice.findUnique({
+          where: { id: d.referencesInvoiceId },
+          select: { serialNo: true },
+        })
+      : null;
     const claim = (column: string, rowId: string, v: Uint8Array) =>
       this.open(companyId, 'invoice_draft_claims', column, rowId, v);
     return {
@@ -177,6 +199,8 @@ export class DraftsService {
       buyerTin: d.buyerTinEnc
         ? `${this.open(companyId, 'invoice_drafts', 'buyer_tin', d.id, d.buyerTinEnc)}-${d.buyerBranchCode ?? '00000'}`
         : null,
+      referencesInvoiceId: d.referencesInvoiceId,
+      referencesSerialNo: referenced?.serialNo ?? null,
       notes: d.notes,
       updatedAt: d.updatedAt,
       lines: d.items.map((l) => ({
@@ -255,9 +279,10 @@ export class DraftsService {
     companyId: string,
     input: DraftInput,
     lines: TaxLine[],
+    date: string,
   ): Promise<void> {
     const company = await db.company.findUniqueOrThrow({ where: { id: companyId } });
-    const tax = await loadTaxContext(db, manilaDate());
+    const tax = await loadTaxContext(db, date);
     try {
       compute({
         vatRegistered: company.vatRegistered,

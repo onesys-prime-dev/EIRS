@@ -8,26 +8,17 @@ import {
   EXCLUDED_FLAGS,
   manilaDate,
   moneyPattern,
-  pricePattern,
   ratePattern,
-  TAX_TYPES,
-  PRODUCT_FLAGS,
   uuidv7,
-  type ProductFlag,
 } from '@eirs/shared';
-import {
-  compute,
-  pickDiscountRows,
-  pickVatRate,
-  TaxInputError,
-  type TaxLine,
-} from '@eirs/tax-engine';
+import { pickDiscountRows, pickVatRate } from '@eirs/tax-engine';
 import { AuditService } from '../../common/audit.service.js';
 import { auth, companyId } from '../../common/context.js';
 import { RequirePermission } from '../../common/decorators.js';
 import { TenantDb } from '../../common/tenant-db.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
-import { day, loadTaxContext, rateRow, ruleRow } from './tax-context.js';
+import { PreviewBody, previewTax } from './preview.js';
+import { day, rateRow, ruleRow } from './tax-context.js';
 
 const IdParam = z.object({ id: z.uuid() }).strict();
 const IsoDate = z.iso.date();
@@ -52,46 +43,6 @@ const RuleCreate = z
       .nullable()
       .optional(),
     effectiveFrom: IsoDate,
-  })
-  .strict();
-
-const Qty = z.string().regex(pricePattern);
-const PreviewLine = z.union([
-  z
-    .object({
-      productId: z.uuid(),
-      qty: Qty,
-      unitPrice: Qty.optional(),
-      lineDiscount: z.string().regex(moneyPattern).optional(),
-    })
-    .strict(),
-  z
-    .object({
-      qty: Qty,
-      unitPrice: Qty,
-      priceIncludesVat: z.boolean(),
-      taxType: z.enum(TAX_TYPES),
-      lineDiscount: z.string().regex(moneyPattern).optional(),
-      flags: z.array(z.enum(PRODUCT_FLAGS)).max(10).optional(),
-    })
-    .strict(),
-]);
-const PreviewBody = z
-  .object({
-    date: IsoDate.optional(),
-    lines: z.array(PreviewLine).min(1).max(1000),
-    claims: z
-      .array(
-        z
-          .object({
-            category: z.enum(DISCOUNT_CATEGORIES),
-            lineNos: z.array(z.number().int().min(1)).min(1).max(1000),
-            diners: z.number().int().min(1).max(500).optional(),
-          })
-          .strict(),
-      )
-      .max(100)
-      .optional(),
   })
   .strict();
 
@@ -289,51 +240,7 @@ export class TaxController {
   @Post('preview')
   @RequirePermission('invoice.create')
   @HttpCode(200)
-  async preview(@Body(new ZodPipe(PreviewBody)) b: z.infer<typeof PreviewBody>) {
-    const db = this.tdb.get();
-    const date = b.date ?? manilaDate();
-    const [company, tax] = await Promise.all([
-      db.company.findUniqueOrThrow({ where: { id: companyId() } }),
-      loadTaxContext(db, date),
-    ]);
-    const { vatRate } = tax;
-
-    const ids = b.lines.flatMap((l) => ('productId' in l ? [l.productId] : []));
-    const products = new Map(
-      (await db.product.findMany({ where: { id: { in: ids }, status: 'active' } })).map((p) => [
-        p.id,
-        p,
-      ]),
-    );
-    const lines: TaxLine[] = b.lines.map((l) => {
-      if (!('productId' in l)) return l;
-      const p = products.get(l.productId);
-      if (!p) throw new AppError('NOT_FOUND', 'productId', 'A product on a line is not available.');
-      return {
-        qty: l.qty,
-        lineDiscount: l.lineDiscount,
-        unitPrice: l.unitPrice ?? p.unitPrice.toString(),
-        priceIncludesVat: p.priceIncludesVat,
-        taxType: p.taxType,
-        flags: p.discountFlags as ProductFlag[],
-      };
-    });
-    try {
-      return {
-        date,
-        vatRate,
-        vatRegistered: company.vatRegistered,
-        ...compute({
-          vatRegistered: company.vatRegistered,
-          vatRate,
-          lines,
-          claims: b.claims,
-          rules: tax.rules,
-        }),
-      };
-    } catch (e) {
-      if (e instanceof TaxInputError) throw new AppError('VALIDATION_FAILED', 'lines', e.message);
-      throw e;
-    }
+  preview(@Body(new ZodPipe(PreviewBody)) b: z.infer<typeof PreviewBody>) {
+    return previewTax(this.tdb.get(), b);
   }
 }

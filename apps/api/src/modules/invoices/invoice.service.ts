@@ -5,17 +5,18 @@
  *
  * Lock order everywhere: the draft or invoice row, then the series row, then the audit chain head.
  */
-import { randomInt } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { blindIndex, contentHash, decryptField, encryptField } from '@eirs/crypto';
+import { blindIndex, decryptField, encryptField } from '@eirs/crypto';
 import { invoiceContentHash, withTxRetry, type TenantClient } from '@eirs/db';
-import { AppError, Dec, manilaDate, Money, uuidv7, type ProductFlag } from '@eirs/shared';
+import { AppError, manilaDate, Money, uuidv7, type ProductFlag } from '@eirs/shared';
 import { compute, TaxInputError, type TaxLine, type TaxResult } from '@eirs/tax-engine';
 import { AuditService } from '../../common/audit.service.js';
 import { CONFIG, type AppConfig } from '../../config.js';
 import { loadTaxContext } from '../tax/tax-context.js';
 import { lockDraft, type Actor } from './drafts.service.js';
+import { createEisDocuments } from './eis-documents.js';
 import { CLAIM_REASONS } from './invoice.schema.js';
+import { lockSeries } from './numbering.js';
 
 /** Waiting for a turn on a busy series is expected; failing the sale for it is not. */
 export const ISSUE_TX = {
@@ -24,23 +25,12 @@ export const ISSUE_TX = {
   timeout: 15_000,
 } as const;
 
-const EIS_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-
-/** YYYYMMDD + EIS certificate number (8) + 8 random characters (BIR API guide). */
-export function eisUniqueId(date: string, certNumber: string): string {
-  let random = '';
-  for (let i = 0; i < 8; i++) random += EIS_ALPHABET.charAt(randomInt(EIS_ALPHABET.length));
-  return `${date.replaceAll('-', '')}${certNumber}${random}`;
-}
-
-export function formatSerial(prefix: string, n: bigint, padding: number): string {
-  return `${prefix}${n.toString().padStart(padding, '0')}`;
-}
-
 const joinAddress = (...parts: (string | null)[]) => parts.filter(Boolean).join(', ');
 
 export interface IssueOptions {
   expectedTotalDue?: string;
+  /** The manual invoice this e-invoice replaces (RMC 98-2026). */
+  replaces?: { number: string; date: string };
 }
 
 @Injectable()
@@ -82,6 +72,44 @@ export class InvoiceService {
 
         const now = new Date();
         const today = manilaDate(now);
+        const { replaces } = opts;
+        if (replaces) {
+          if (replaces.date > today) {
+            throw new AppError(
+              'VALIDATION_FAILED',
+              'manualInvoiceDate',
+              'The manual invoice cannot be dated in the future.',
+            );
+          }
+          const already = await tx.invoice.findFirst({
+            where: {
+              branchId: branch.id,
+              replacesManualInvoiceNo: replaces.number,
+              status: 'issued',
+            },
+          });
+          if (already) {
+            throw new AppError(
+              'CONFLICT',
+              'manualInvoiceNo',
+              `That manual invoice is already replaced by ${already.serialNo}.`,
+            );
+          }
+        }
+        /** The date of the sale, which decides the rates and rules. */
+        const saleDate = replaces?.date ?? today;
+        if (draft.referencesInvoiceId) {
+          const [ref] = await tx.$queryRaw<{ status: string }[]>`
+            SELECT status FROM invoices
+            WHERE id = ${draft.referencesInvoiceId} AND company_id = ${companyId} FOR UPDATE`;
+          if (ref?.status !== 'issued') {
+            throw new AppError(
+              'CONFLICT',
+              'referencesInvoiceId',
+              'The invoice this adds to was cancelled.',
+            );
+          }
+        }
         const productIds = draft.items.flatMap((l) => (l.productId ? [l.productId] : []));
         const products = new Map(
           (await tx.product.findMany({ where: { id: { in: productIds } } })).map((p) => [p.id, p]),
@@ -94,7 +122,7 @@ export class InvoiceService {
           lineDiscount: l.lineDiscount.toString(),
           flags: l.productId ? (products.get(l.productId)!.discountFlags as ProductFlag[]) : [],
         }));
-        const tax = await loadTaxContext(tx, today);
+        const tax = await loadTaxContext(tx, saleDate);
         let result: TaxResult;
         try {
           result = compute({
@@ -149,28 +177,7 @@ export class InvoiceService {
         });
 
         // ── the number ──
-        type SeriesRow = {
-          id: string;
-          prefix: string;
-          padding: number;
-          start_number: bigint;
-          next_number: bigint;
-          end_number: bigint | null;
-          first_used_at: Date | null;
-        };
-        const [series] = await tx.$queryRaw<SeriesRow[]>`
-          SELECT id, prefix, padding, start_number, next_number, end_number, first_used_at
-          FROM document_series
-          WHERE company_id = ${companyId} AND branch_id = ${branch.id}
-            AND doc_type = 'INVOICE' AND status = 'active'
-          FOR UPDATE`;
-        if (!series) throw new AppError('SERIES_NOT_SET');
-        const number = BigInt(series.next_number);
-        if (series.end_number !== null && number > BigInt(series.end_number)) {
-          throw new AppError('SERIES_EXHAUSTED');
-        }
-        const padding = Number(series.padding);
-        const format = (n: bigint) => formatSerial(series.prefix, n, padding);
+        const series = await lockSeries(tx, actor, branch.id, 'INVOICE');
 
         // ── buyer snapshot ──
         const id = uuidv7();
@@ -225,17 +232,17 @@ export class InvoiceService {
           companyId,
           branchId: branch.id,
           docType: 'INVOICE' as const,
-          serialNumber: number,
-          serialNo: format(number),
-          source: 'screen' as const,
+          serialNumber: series.number,
+          serialNo: series.serialNo,
+          source: replaces ? ('replacement' as const) : ('screen' as const),
           posReference: null,
           requestHash: null,
           apiClientId: null,
-          replacesManualInvoiceNo: null,
-          replacesManualInvoiceDate: null,
-          saleAt: now,
+          replacesManualInvoiceNo: replaces?.number ?? null,
+          replacesManualInvoiceDate: replaces ? new Date(`${replaces.date}T00:00:00Z`) : null,
+          saleAt: replaces ? new Date(`${replaces.date}T00:00:00+08:00`) : now,
           issuedAt: now,
-          referencesInvoiceId: null,
+          referencesInvoiceId: draft.referencesInvoiceId,
           sellerRegisteredName: company.registeredName,
           sellerTradeName: company.tradeName,
           sellerBusinessStyle: company.businessStyle,
@@ -253,8 +260,8 @@ export class InvoiceService {
           permitDate: company.acknowledgementCertNo
             ? company.acknowledgementCertDate
             : company.ptiDate,
-          seriesFrom: format(BigInt(series.start_number)),
-          seriesTo: series.end_number === null ? null : format(BigInt(series.end_number)),
+          seriesFrom: series.seriesFrom,
+          seriesTo: series.seriesTo,
           customerId: buyer.customerId,
           buyerName: buyer.name,
           buyerAddress: buyer.address,
@@ -357,47 +364,17 @@ export class InvoiceService {
           });
         }
 
-        // ── one BIR e-document for each transaction class on the invoice ──
-        const classes = [
-          { transClass: '01', sales: totals.vatableSales, vat: totals.vatAmount },
-          { transClass: '02', sales: totals.zeroRatedSales, vat: '0.00' },
-          { transClass: '03', sales: totals.vatExemptSales, vat: '0.00' },
-        ].filter((c) => new Dec(c.sales).gt(0));
-        await tx.eisDocument.createMany({
-          data: classes.map((c) => {
-            const eisId = eisUniqueId(today, company.eisCertNumber!);
-            const total = Money.sum([Money.parse(c.sales), Money.parse(c.vat)]).toString();
-            return {
-              id: uuidv7(),
-              companyId,
-              documentType: 'invoice' as const,
-              documentId: id,
-              transClass: c.transClass,
-              eisUniqueId: eisId,
-              salesAmount: c.sales,
-              vatAmount: c.vat,
-              totalAmount: total,
-              contentHash: contentHash({
-                invoice: hash.toString('hex'),
-                eisUniqueId: eisId,
-                transClass: c.transClass,
-                sales: c.sales,
-                vat: c.vat,
-                total,
-              }),
-              createdAt: now,
-            };
-          }),
+        await createEisDocuments(tx, {
+          companyId,
+          documentType: 'invoice',
+          documentId: id,
+          documentHash: hash,
+          certNumber: company.eisCertNumber,
+          date: today,
+          now,
+          amounts: totals,
         });
-
-        await tx.documentSeries.update({
-          where: { id: series.id },
-          data: {
-            nextNumber: number + 1n,
-            firstUsedAt: series.first_used_at ?? now,
-            updatedBy: userId,
-          },
-        });
+        await series.use(now);
         await tx.invoiceDraft.update({
           where: { id: draft.id },
           data: { status: 'issued', invoiceId: id, updatedBy: userId },
@@ -405,7 +382,7 @@ export class InvoiceService {
         await this.audit.record(tx, {
           companyId,
           module: 'invoices',
-          action: 'invoice.issue',
+          action: replaces ? 'invoice.replace_manual' : 'invoice.issue',
           entityType: 'invoice',
           entityId: id,
           after: {
@@ -413,6 +390,7 @@ export class InvoiceService {
             branchId: branch.id,
             totalAmountDue: totals.totalDue,
             claims: claims.map((c) => c.category),
+            replacesManualInvoiceNo: replaces?.number,
             contentHash: hash.toString('hex'),
           },
         });
@@ -438,6 +416,10 @@ export class InvoiceService {
           where: { documentType: 'invoice', documentId: id, status: { not: 'pending' } },
         });
         if (sent > 0) throw new AppError('CANCEL_NOT_ALLOWED');
+        const memos = await tx.memo.count({ where: { invoiceId: id, status: 'issued' } });
+        if (memos > 0) {
+          throw new AppError('CONFLICT', undefined, 'Cancel its credit memos first.');
+        }
 
         const now = new Date();
         await tx.cancellation.create({

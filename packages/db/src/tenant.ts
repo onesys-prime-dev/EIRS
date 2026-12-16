@@ -24,6 +24,8 @@ export const SCOPED_MODELS: ReadonlySet<string> = new Set([
   'Cancellation',
   'EisDocument',
   'DocumentFile',
+  'Memo',
+  'MemoItem',
   // Read-only through tenant clients; written by appendAudit() with raw SQL.
   'AuditLog',
 ]);

@@ -60,3 +60,6 @@ GRANT SELECT, INSERT ON {{db}}.eis_documents TO {{app}};
 GRANT UPDATE (status, bir_reference, received_at, registered_at, next_attempt_at, attempts)
   ON {{db}}.eis_documents TO {{app}};
 GRANT SELECT, INSERT ON {{db}}.document_files TO {{app}};
+GRANT SELECT, INSERT ON {{db}}.memos TO {{app}};
+GRANT UPDATE (status, status_changed_at, status_changed_by) ON {{db}}.memos TO {{app}};
+GRANT SELECT, INSERT ON {{db}}.memo_items TO {{app}};

@@ -1,0 +1,74 @@
+/** One BIR e-document for each transaction class on an invoice or memo (data-model §6). */
+import { randomInt } from 'node:crypto';
+import { contentHash } from '@eirs/crypto';
+import type { DocumentType, TenantClient } from '@eirs/db';
+import { Dec, Money, uuidv7 } from '@eirs/shared';
+
+const EIS_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+
+/** YYYYMMDD + EIS certificate number (8) + 8 random characters (BIR API guide). */
+export function eisUniqueId(date: string, certNumber: string): string {
+  let random = '';
+  for (let i = 0; i < 8; i++) random += EIS_ALPHABET.charAt(randomInt(EIS_ALPHABET.length));
+  return `${date.replaceAll('-', '')}${certNumber}${random}`;
+}
+
+export interface EisInput {
+  companyId: string;
+  documentType: DocumentType;
+  documentId: string;
+  /** The document's own fingerprint. */
+  documentHash: Buffer;
+  certNumber: string;
+  /** Manila date the document was issued. */
+  date: string;
+  now: Date;
+  amounts: {
+    vatableSales: string;
+    vatAmount: string;
+    vatExemptSales: string;
+    zeroRatedSales: string;
+  };
+  /** For a memo: the unique ID it corrects, by class. */
+  originals?: ReadonlyMap<string, string>;
+}
+
+export async function createEisDocuments(
+  tx: Pick<TenantClient, 'eisDocument'>,
+  input: EisInput,
+): Promise<void> {
+  const { amounts: a } = input;
+  const classes = [
+    { transClass: '01', sales: a.vatableSales, vat: a.vatAmount },
+    { transClass: '02', sales: a.zeroRatedSales, vat: '0.00' },
+    { transClass: '03', sales: a.vatExemptSales, vat: '0.00' },
+  ].filter((c) => new Dec(c.sales).gt(0));
+
+  await tx.eisDocument.createMany({
+    data: classes.map((c) => {
+      const eisId = eisUniqueId(input.date, input.certNumber);
+      const total = Money.sum([Money.parse(c.sales), Money.parse(c.vat)]).toString();
+      return {
+        id: uuidv7(),
+        companyId: input.companyId,
+        documentType: input.documentType,
+        documentId: input.documentId,
+        transClass: c.transClass,
+        eisUniqueId: eisId,
+        originalEisUniqueId: input.originals?.get(c.transClass) ?? null,
+        salesAmount: c.sales,
+        vatAmount: c.vat,
+        totalAmount: total,
+        contentHash: contentHash({
+          [input.documentType]: input.documentHash.toString('hex'),
+          eisUniqueId: eisId,
+          transClass: c.transClass,
+          sales: c.sales,
+          vat: c.vat,
+          total,
+        }),
+        createdAt: input.now,
+      };
+    }),
+  });
+}

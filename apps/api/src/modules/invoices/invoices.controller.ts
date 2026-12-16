@@ -13,11 +13,15 @@ import { z } from 'zod';
 import { AppError } from '@eirs/shared';
 import { AuditService } from '../../common/audit.service.js';
 import { companyId } from '../../common/context.js';
+import { between } from '../../common/dates.js';
 import { RequirePermission } from '../../common/decorators.js';
 import type { Mailer } from '../../common/mailer.js';
 import { TenantDb } from '../../common/tenant-db.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { MAILER } from '../../config.js';
+import { MemoBody, MemoPreviewBody } from '../memos/memo.schema.js';
+import { MemoService } from '../memos/memo.service.js';
+import { remainingByItem } from '../memos/remaining.js';
 import { DocumentsService } from './documents.service.js';
 import { currentActor } from './drafts.controller.js';
 import { CancelBody, IdParam } from './invoice.schema.js';
@@ -39,7 +43,6 @@ const ListQuery = z
 
 const EmailBody = z.object({ to: z.string().trim().email().max(254) }).strict();
 
-const manilaStart = (date: string) => new Date(`${date}T00:00:00+08:00`);
 const masked = (v: string) => (v.length <= 4 ? '••••' : `••••${v.slice(-4)}`);
 
 @Controller('api/invoices')
@@ -50,6 +53,7 @@ export class InvoicesController {
     @Inject(DocumentsService) private readonly documents: DocumentsService,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(MAILER) private readonly mailer: Mailer,
+    @Inject(MemoService) private readonly memos: MemoService,
   ) {}
 
   @Get()
@@ -63,14 +67,7 @@ export class InvoicesController {
         ...(q.customerId ? { customerId: q.customerId } : {}),
         ...(q.status ? { status: q.status } : {}),
         ...(q.serial ? { serialNo: { contains: q.serial } } : {}),
-        ...(q.from || q.to
-          ? {
-              issuedAt: {
-                ...(q.from ? { gte: manilaStart(q.from) } : {}),
-                ...(q.to ? { lt: new Date(manilaStart(q.to).getTime() + 86_400_000) } : {}),
-              },
-            }
-          : {}),
+        ...(q.from || q.to ? { issuedAt: between(q.from, q.to) } : {}),
       },
       orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }],
       ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
@@ -102,7 +99,12 @@ export class InvoicesController {
       claims,
       eisDocuments,
       unchanged,
+      additionTo,
     } = await this.documents.load(db, actor, p.id);
+    const [remaining, memos] = await Promise.all([
+      remainingByItem(db, items),
+      db.memo.findMany({ where: { invoiceId: h.id }, orderBy: { issuedAt: 'asc' } }),
+    ]);
     const cancellation = await db.cancellation.findFirst({
       where: { documentType: 'invoice', documentId: h.id },
     });
@@ -114,6 +116,17 @@ export class InvoicesController {
       serialNo: h.serialNo,
       issuedAt: h.issuedAt,
       status: h.status,
+      source: h.source,
+      replaces:
+        h.replacesManualInvoiceNo && h.replacesManualInvoiceDate
+          ? {
+              number: h.replacesManualInvoiceNo,
+              date: h.replacesManualInvoiceDate.toISOString().slice(0, 10),
+            }
+          : null,
+      additionTo: h.referencesInvoiceId
+        ? { id: h.referencesInvoiceId, serialNo: additionTo }
+        : null,
       /** False means the stored record no longer matches what was issued. */
       unchanged,
       branchId: h.branchId,
@@ -141,6 +154,16 @@ export class InvoicesController {
         taxType: l.taxType,
         discount: money(l.lineDiscount.plus(l.specialDiscount)),
         total: money(l.lineTotal),
+        // What earlier memos have left to credit.
+        remainingQty: remaining.get(l.id)!.qty,
+        remainingTotal: remaining.get(l.id)!.amounts.total,
+      })),
+      memos: memos.map((m) => ({
+        id: m.id,
+        serialNo: m.serialNo,
+        issuedAt: m.issuedAt,
+        total: money(m.totalAmount),
+        status: m.status,
       })),
       totals: {
         gross: money(h.grossAmount),
@@ -180,35 +203,31 @@ export class InvoicesController {
     const actor = currentActor();
     const db = this.tdb.get();
     const doc = await this.documents.load(db, actor, p.id);
-    // Stored before the download is recorded: a failed render must not use up the original.
-    // It is stored even when this request prints a marked copy.
-    const original = await this.documents.original(db, actor, doc);
-    const reprint = await db.$transaction(async (tx) => {
-      // Locked so two first downloads cannot both be the original.
-      await tx.$queryRaw`SELECT id FROM invoices
-        WHERE id = ${p.id} AND company_id = ${actor.companyId} FOR UPDATE`;
-      const earlier = await tx.auditLog.count({
-        where: { entityId: p.id, action: 'invoice.pdf' },
-      });
-      await this.audit.record(tx, {
-        companyId: companyId(),
-        module: 'invoices',
-        action: 'invoice.pdf',
-        entityType: 'invoice',
-        entityId: p.id,
-        after: { copy: earlier > 0 ? 'reprint' : 'original' },
-      });
-      return earlier > 0;
-    });
-    const cancelled = doc.header.status === 'cancelled';
-    const bytes =
-      reprint || cancelled
-        ? await this.documents.render(actor, doc, { reprint, cancelled })
-        : original;
+    const bytes = await this.documents.download(db, actor, this.documents.invoiceFile(actor, doc));
     return new StreamableFile(bytes, {
       type: 'application/pdf',
       disposition: `attachment; filename="${doc.header.serialNo}.pdf"`,
     });
+  }
+
+  @Post(':id/memos/preview')
+  @RequirePermission('memo.issue')
+  @HttpCode(200)
+  previewMemo(
+    @Param(new ZodPipe(IdParam)) p: z.infer<typeof IdParam>,
+    @Body(new ZodPipe(MemoPreviewBody)) body: z.infer<typeof MemoPreviewBody>,
+  ) {
+    return this.memos.preview(this.tdb.get(), currentActor(), p.id, body.lines);
+  }
+
+  @Post(':id/memos')
+  @RequirePermission('memo.issue')
+  async creditMemo(
+    @Param(new ZodPipe(IdParam)) p: z.infer<typeof IdParam>,
+    @Body(new ZodPipe(MemoBody)) body: z.infer<typeof MemoBody>,
+  ) {
+    const memoId = await this.memos.issue(this.tdb.get(), currentActor(), p.id, body);
+    return { memoId };
   }
 
   @Post(':id/email')
@@ -222,7 +241,7 @@ export class InvoicesController {
     const db = this.tdb.get();
     const doc = await this.documents.load(db, actor, p.id);
     if (doc.header.status === 'cancelled') throw new AppError('DOCUMENT_ALREADY_CANCELLED');
-    const pdf = await this.documents.original(db, actor, doc);
+    const pdf = await this.documents.original(db, actor, this.documents.invoiceFile(actor, doc));
     // Recorded before sending: a failed send is still an attempt to send the document out.
     await db.$transaction((tx) =>
       this.audit.record(tx, {

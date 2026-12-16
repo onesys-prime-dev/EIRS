@@ -1,17 +1,19 @@
 /**
- * Invoice PDFs (system-design §7.4). The original is drawn once from the issued record, stored
- * outside any web root with its SHA-256, and served only through an authorised request. Later
- * copies are marked REPRINT.
+ * Invoice and credit memo PDFs (system-design §7.4). The original is drawn once from the issued
+ * record, stored outside any web root with its SHA-256, and served only through an authorised
+ * request. Later copies are marked REPRINT.
  */
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { Inject, Injectable } from '@nestjs/common';
 import { decryptField, sha256 } from '@eirs/crypto';
-import { invoiceUnchanged, type TenantClient } from '@eirs/db';
-import { renderInvoicePdf, type InvoicePdfData } from '@eirs/documents';
+import { invoiceUnchanged, memoUnchanged, type DocumentType, type TenantClient } from '@eirs/db';
+import { renderInvoicePdf, renderMemoPdf, type InvoicePdfData } from '@eirs/documents';
 import { AppError, DISCOUNT_CATEGORY_NAMES, uuidv7 } from '@eirs/shared';
+import { AuditService } from '../../common/audit.service.js';
 import { logger } from '../../common/logger.js';
 import { CONFIG, type AppConfig } from '../../config.js';
+import { MEMO_REASONS } from '../memos/memo.schema.js';
 import type { Actor } from './drafts.service.js';
 
 const CLASS_NAMES: Record<string, string> = {
@@ -20,9 +22,34 @@ const CLASS_NAMES: Record<string, string> = {
   '03': 'VAT-exempt',
 };
 
+interface Stamps {
+  reprint: boolean;
+  cancelled: boolean;
+}
+
+/** A document that has a stored original PDF. */
+export interface StoredDocument {
+  type: DocumentType;
+  id: string;
+  issuedAt: Date;
+  cancelled: boolean;
+  draw(stamps: Stamps): Promise<Buffer>;
+}
+
+const money = (v: { toFixed(places: number): string }) => v.toFixed(2);
+const changed = () =>
+  new AppError(
+    'INTERNAL',
+    undefined,
+    'This record does not match what was issued. Contact support.',
+  );
+
 @Injectable()
 export class DocumentsService {
-  constructor(@Inject(CONFIG) private readonly cfg: AppConfig) {}
+  constructor(
+    @Inject(CONFIG) private readonly cfg: AppConfig,
+    @Inject(AuditService) private readonly audit: AuditService,
+  ) {}
 
   /**
    * The invoice with its lines, claims and e-documents, after checking that it still matches its
@@ -51,7 +78,45 @@ export class DocumentsService {
       where: { documentType: 'invoice', documentId: id },
       orderBy: { transClass: 'asc' },
     });
-    return { header, items, claims, eisDocuments, unchanged };
+    const referenced = header.referencesInvoiceId
+      ? await db.invoice.findUnique({
+          where: { id: header.referencesInvoiceId },
+          select: { serialNo: true },
+        })
+      : null;
+    return {
+      header,
+      items,
+      claims,
+      eisDocuments,
+      unchanged,
+      additionTo: referenced?.serialNo ?? null,
+    };
+  }
+
+  /** A credit memo with the invoice it credits; both are checked against their fingerprints. */
+  async loadMemo(db: TenantClient, actor: Actor, id: string) {
+    const found = await db.memo.findUnique({
+      where: { id },
+      include: { items: { orderBy: { lineNo: 'asc' } } },
+    });
+    if (!found || (actor.branchLimit && found.branchId !== actor.branchLimit)) {
+      throw new AppError('NOT_FOUND');
+    }
+    const { items, ...memo } = found;
+    const invoice = await this.load(db, actor, memo.invoiceId);
+    const own = memoUnchanged(memo, items);
+    if (!own) {
+      logger.error(
+        { event: 'memo_changed', severity: 'SEV1', companyId: actor.companyId, memoId: id },
+        'security',
+      );
+    }
+    const eisDocuments = await db.eisDocument.findMany({
+      where: { documentType: 'memo', documentId: id },
+      orderBy: { transClass: 'asc' },
+    });
+    return { memo, items, invoice, eisDocuments, unchanged: own && invoice.unchanged };
   }
 
   open(companyId: string, table: string, column: string, rowId: string, value: Uint8Array): string {
@@ -63,16 +128,11 @@ export class DocumentsService {
     });
   }
 
-  private pdfData(
+  /** The seller and buyer as printed, from the invoice's own snapshot. */
+  private parties(
     actor: Actor,
-    doc: Awaited<ReturnType<DocumentsService['load']>>,
-    stamps: { reprint: boolean; cancelled: boolean },
-  ): InvoicePdfData {
-    const { header: h, items, claims, eisDocuments } = doc;
-    const { companyId } = actor;
-    const claim = (column: string, rowId: string, v: Uint8Array) =>
-      this.open(companyId, 'invoice_discount_claims', column, rowId, v);
-    const s = (v: { toFixed(places: number): string }) => v.toFixed(2);
+    h: Awaited<ReturnType<DocumentsService['load']>>['header'],
+  ): Pick<InvoicePdfData, 'seller' | 'buyer'> {
     return {
       seller: {
         registeredName: h.sellerRegisteredName,
@@ -83,16 +143,36 @@ export class DocumentsService {
         address: h.sellerAddress,
         vatRegistered: h.sellerVatRegistered,
       },
-      serialNo: h.serialNo,
-      issuedAt: h.issuedAt,
       buyer: {
         name: h.buyerName,
         address: h.buyerAddress,
         tin: h.buyerTinEnc
-          ? this.open(companyId, 'invoices', 'buyer_tin', h.id, h.buyerTinEnc)
+          ? this.open(actor.companyId, 'invoices', 'buyer_tin', h.id, h.buyerTinEnc)
           : null,
         branchCode: h.buyerBranchCode,
       },
+    };
+  }
+
+  private pdfData(
+    actor: Actor,
+    doc: Awaited<ReturnType<DocumentsService['load']>>,
+    stamps: { reprint: boolean; cancelled: boolean },
+  ): InvoicePdfData {
+    const { header: h, items, claims, eisDocuments, additionTo } = doc;
+    const { companyId } = actor;
+    const claim = (column: string, rowId: string, v: Uint8Array) =>
+      this.open(companyId, 'invoice_discount_claims', column, rowId, v);
+    const s = money;
+    return {
+      ...this.parties(actor, h),
+      serialNo: h.serialNo,
+      issuedAt: h.issuedAt,
+      replaces:
+        h.replacesManualInvoiceNo && h.replacesManualInvoiceDate
+          ? { number: h.replacesManualInvoiceNo, date: h.replacesManualInvoiceDate }
+          : null,
+      additionTo,
       lines: items.map((l) => ({
         qty: l.qty.toString(),
         unit: l.unit,
@@ -142,44 +222,120 @@ export class DocumentsService {
     };
   }
 
-  async render(
-    actor: Actor,
-    doc: Awaited<ReturnType<DocumentsService['load']>>,
-    stamps: { reprint: boolean; cancelled: boolean },
-  ): Promise<Buffer> {
-    if (!doc.unchanged) {
-      throw new AppError(
-        'INTERNAL',
-        undefined,
-        'This invoice record does not match what was issued. Contact support.',
-      );
-    }
-    return (await renderInvoicePdf(this.pdfData(actor, doc, stamps))).pdf;
+  invoiceFile(actor: Actor, doc: Awaited<ReturnType<DocumentsService['load']>>): StoredDocument {
+    return {
+      type: 'invoice',
+      id: doc.header.id,
+      issuedAt: doc.header.issuedAt,
+      cancelled: doc.header.status === 'cancelled',
+      draw: async (stamps) => {
+        if (!doc.unchanged) throw changed();
+        return (await renderInvoicePdf(this.pdfData(actor, doc, stamps))).pdf;
+      },
+    };
+  }
+
+  memoFile(actor: Actor, doc: Awaited<ReturnType<DocumentsService['loadMemo']>>): StoredDocument {
+    const { memo: m, items, invoice, eisDocuments } = doc;
+    return {
+      type: 'memo',
+      id: m.id,
+      issuedAt: m.issuedAt,
+      cancelled: m.status === 'cancelled',
+      draw: async (stamps) => {
+        if (!doc.unchanged) throw changed();
+        const { pdf } = await renderMemoPdf({
+          ...this.parties(actor, invoice.header),
+          serialNo: m.serialNo,
+          issuedAt: m.issuedAt,
+          invoice: { serialNo: invoice.header.serialNo, issuedAt: invoice.header.issuedAt },
+          reasonLabel: MEMO_REASONS[m.reasonCode],
+          reason: m.reason,
+          lines: items.map((l) => ({
+            qty: l.qty.toString(),
+            unit: l.unit,
+            description: l.description,
+            total: money(l.lineTotal),
+          })),
+          totals: {
+            regularDiscount: money(m.regularDiscount),
+            specialDiscount: money(m.specialDiscount),
+            vatableSales: money(m.vatableSales),
+            vatAmount: money(m.vatAmount),
+            vatExemptSales: money(m.vatExemptSales),
+            zeroRatedSales: money(m.zeroRatedSales),
+            total: money(m.totalAmount),
+          },
+          eisIds: eisDocuments.map((e) => ({
+            label: CLASS_NAMES[e.transClass] ?? e.transClass,
+            id: e.eisUniqueId,
+          })),
+          permitNo: m.permitNo,
+          permitDate: m.permitDate,
+          seriesFrom: m.seriesFrom,
+          seriesTo: m.seriesTo,
+          software: {
+            name: this.cfg.softwareName,
+            version: m.softwareVersion,
+            release: m.softwareRelease,
+          },
+          ...stamps,
+        });
+        return pdf;
+      },
+    };
+  }
+
+  /**
+   * One download: the first is the original, every later one is marked REPRINT. Audited.
+   */
+  async download(db: TenantClient, actor: Actor, file: StoredDocument): Promise<Buffer> {
+    // Stored before the download is recorded: a failed render must not use up the original.
+    // It is stored even when this request prints a marked copy.
+    const original = await this.original(db, actor, file);
+    const action = `${file.type}.pdf`;
+    const reprint = await db.$transaction(async (tx) => {
+      // Locked so two first downloads cannot both be the original.
+      if (file.type === 'invoice') {
+        await tx.$queryRaw`SELECT id FROM invoices
+          WHERE id = ${file.id} AND company_id = ${actor.companyId} FOR UPDATE`;
+      } else {
+        await tx.$queryRaw`SELECT id FROM memos
+          WHERE id = ${file.id} AND company_id = ${actor.companyId} FOR UPDATE`;
+      }
+      const earlier = await tx.auditLog.count({ where: { entityId: file.id, action } });
+      await this.audit.record(tx, {
+        companyId: actor.companyId,
+        module: file.type === 'invoice' ? 'invoices' : 'memos',
+        action,
+        entityType: file.type,
+        entityId: file.id,
+        after: { copy: earlier > 0 ? 'reprint' : 'original' },
+      });
+      return earlier > 0;
+    });
+    return reprint || file.cancelled ? file.draw({ reprint, cancelled: file.cancelled }) : original;
   }
 
   /** The stored original, made now if it does not exist yet. */
-  async original(
-    db: TenantClient,
-    actor: Actor,
-    doc: Awaited<ReturnType<DocumentsService['load']>>,
-  ): Promise<Buffer> {
-    const { header } = doc;
-    const where = { documentType: 'invoice' as const, documentId: header.id, kind: 'pdf' as const };
+  async original(db: TenantClient, actor: Actor, doc: StoredDocument): Promise<Buffer> {
+    const where = { documentType: doc.type, documentId: doc.id, kind: 'pdf' as const };
     const stored = await db.documentFile.findFirst({ where });
     // IDs only in the path: nothing a user typed can reach the file system.
     const relative =
-      stored?.path ?? `${actor.companyId}/${header.issuedAt.getUTCFullYear()}/${header.id}.pdf`;
+      stored?.path ?? `${actor.companyId}/${doc.issuedAt.getUTCFullYear()}/${doc.id}.pdf`;
     const file = join(this.cfg.documentsDir, relative);
+    const fresh = () => doc.draw({ reprint: false, cancelled: false });
 
     if (stored) {
       // eslint-disable-next-line security/detect-non-literal-fs-filename -- IDs only, see above
       const bytes = await readFile(file).catch(() => null);
       if (bytes && sha256(bytes).equals(stored.sha256)) return bytes;
       // Missing or altered: draw it again, and accept it only if it is byte for byte the same.
-      const again = await this.render(actor, doc, { reprint: false, cancelled: false });
+      const again = await fresh();
       if (!sha256(again).equals(stored.sha256)) {
         logger.error(
-          { event: 'document_file_mismatch', severity: 'SEV2', invoiceId: header.id },
+          { event: 'document_file_mismatch', severity: 'SEV2', documentId: doc.id },
           'security',
         );
         throw new AppError('INTERNAL', undefined, 'The stored PDF is damaged. Contact support.');
@@ -188,7 +344,7 @@ export class DocumentsService {
       return again;
     }
 
-    const pdf = await this.render(actor, doc, { reprint: false, cancelled: false });
+    const pdf = await fresh();
     await writeSafely(file, pdf);
     try {
       await db.documentFile.create({

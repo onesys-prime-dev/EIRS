@@ -154,3 +154,68 @@ export function invoiceUnchanged(
 ): boolean {
   return invoiceContentHash(invoice, items, claims).equals(invoice.contentHash);
 }
+
+export const MEMO_HASHED = {
+  text: [
+    'id',
+    'companyId',
+    'branchId',
+    'docType',
+    'serialNumber',
+    'serialNo',
+    'memoType',
+    'invoiceId',
+    'reasonCode',
+    'reason',
+    'issuedAt',
+    'permitNo',
+    'permitDate',
+    'seriesFrom',
+    'seriesTo',
+    'softwareVersion',
+    'softwareRelease',
+    'createdAt',
+    'createdBy',
+  ],
+  numbers: [
+    'regularDiscount',
+    'specialDiscount',
+    'vatableSales',
+    'vatAmount',
+    'vatExemptSales',
+    'zeroRatedSales',
+    'totalAmount',
+  ],
+} as const;
+
+export const MEMO_ITEM_HASHED = {
+  text: ['id', 'lineNo', 'invoiceItemId', 'description', 'unit', 'taxType'],
+  numbers: [
+    'qty',
+    'unitPrice',
+    'regularDiscount',
+    'specialDiscount',
+    'vatableAmount',
+    'vatAmount',
+    'exemptAmount',
+    'zeroRatedAmount',
+    'lineTotal',
+  ],
+} as const;
+
+export function memoContentHash(
+  memo: ContentRow,
+  items: readonly ContentRow[],
+): Buffer<ArrayBuffer> {
+  return contentHash({
+    memo: pick(memo, MEMO_HASHED),
+    items: [...items].sort(byNumber('lineNo')).map((r) => pick(r, MEMO_ITEM_HASHED)),
+  });
+}
+
+export function memoUnchanged(
+  memo: ContentRow & { contentHash: Uint8Array },
+  items: readonly ContentRow[],
+): boolean {
+  return memoContentHash(memo, items).equals(memo.contentHash);
+}

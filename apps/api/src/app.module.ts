@@ -1,6 +1,10 @@
 import { Module, type DynamicModule } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import type { PrismaClient } from '@eirs/db';
+import { MemoService } from './modules/memos/memo.service.js';
+import { MemosController } from './modules/memos/memos.controller.js';
+import { ReplacementsController } from './modules/invoices/replacements.controller.js';
+import { SalesController } from './modules/sales/sales.controller.js';
 import { CONFIG, MAILER, PRISMA, type AppConfig } from './config.js';
 import { AccessService } from './common/access.service.js';
 import { AuditService } from './common/audit.service.js';
@@ -40,6 +44,9 @@ export const CONTROLLERS = [
   TaxController,
   DraftsController,
   InvoicesController,
+  ReplacementsController,
+  MemosController,
+  SalesController,
 ];
 
 @Module({})
@@ -64,6 +71,7 @@ export class AppModule {
         DraftsService,
         InvoiceService,
         DocumentsService,
+        MemoService,
         { provide: APP_GUARD, useClass: AuthGuard },
         { provide: APP_FILTER, useClass: ErrorsFilter },
       ],

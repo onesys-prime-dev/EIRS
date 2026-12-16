@@ -66,6 +66,8 @@ export const DraftBody = z
       .nullable()
       .optional(),
     notes: optText(500),
+    /** An earlier invoice this one adds charges to. */
+    referencesInvoiceId: z.uuid().nullable().optional(),
     lines: z
       .array(z.union([ProductLine, FreeLine]))
       .min(1)
@@ -81,6 +83,13 @@ export const IssueBody = z
     expectedTotalDue: z.string().regex(moneyPattern).optional(),
   })
   .strict();
+
+/** A replacement for a manual invoice issued while the system was down (RMC 98-2026). */
+export const ReplacementBody = DraftBody.extend({
+  manualInvoiceNo: text(50),
+  manualInvoiceDate: z.iso.date(),
+  expectedTotalDue: z.string().regex(moneyPattern).optional(),
+}).strict();
 
 export const CancelBody = z.object({ reason: text(500) }).strict();
 
