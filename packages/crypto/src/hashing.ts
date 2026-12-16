@@ -1,10 +1,10 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
-export function sha256(data: string | Uint8Array): Buffer {
+export function sha256(data: string | Uint8Array): Buffer<ArrayBuffer> {
   return createHash('sha256').update(data).digest();
 }
 
-export function hmacSha256(key: Uint8Array, data: string | Uint8Array): Buffer {
+export function hmacSha256(key: Uint8Array, data: string | Uint8Array): Buffer<ArrayBuffer> {
   return createHmac('sha256', key).update(data).digest();
 }
 
@@ -23,7 +23,7 @@ export function randomToken(bytes = 32): string {
  * Blind index (SEC-CR-3): HMAC-SHA256 with its own key over the normalized value,
  * so encrypted values can be searched for exact matches.
  */
-export function blindIndex(key: Uint8Array, normalized: string): Buffer {
+export function blindIndex(key: Uint8Array, normalized: string): Buffer<ArrayBuffer> {
   if (key.length < 32) throw new RangeError('Blind index key must be at least 32 bytes');
   return hmacSha256(key, normalized);
 }
@@ -56,6 +56,6 @@ export function canonicalJson(value: unknown): string {
 }
 
 /** SHA-256 over canonical JSON: the content fingerprint of issued documents (SEC-IN-4). */
-export function contentHash(value: unknown): Buffer {
+export function contentHash(value: unknown): Buffer<ArrayBuffer> {
   return sha256(canonicalJson(value));
 }

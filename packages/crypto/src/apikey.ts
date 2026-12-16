@@ -14,7 +14,7 @@ export interface NewApiKey {
   /** Shown to the user once, never stored. */
   fullKey: string;
   keyId: string;
-  secretHash: Buffer;
+  secretHash: Buffer<ArrayBuffer>;
   secretLast4: string;
 }
 

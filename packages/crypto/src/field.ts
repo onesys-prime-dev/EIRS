@@ -21,14 +21,14 @@ export interface FieldContext {
 }
 
 export class KeyRing {
-  private readonly keys = new Map<number, Buffer>();
+  private readonly keys = new Map<number, Buffer<ArrayBuffer>>();
 
   /**
    * @param keys   key version → 32-byte key
    * @param active version used for new values
    */
   constructor(
-    keys: ReadonlyMap<number, Buffer>,
+    keys: ReadonlyMap<number, Buffer<ArrayBuffer>>,
     readonly active: number,
   ) {
     for (const [v, k] of keys) {
@@ -44,7 +44,7 @@ export class KeyRing {
    */
   static fromEnv(value: string | undefined, active?: string): KeyRing {
     if (!value) throw new Error('Field encryption key is not set');
-    const map = new Map<number, Buffer>();
+    const map = new Map<number, Buffer<ArrayBuffer>>();
     if (!value.includes(':')) {
       map.set(1, Buffer.from(value, 'base64'));
     } else {
@@ -57,21 +57,25 @@ export class KeyRing {
     return new KeyRing(map, act);
   }
 
-  key(version: number): Buffer {
+  key(version: number): Buffer<ArrayBuffer> {
     const k = this.keys.get(version);
     if (!k) throw new Error(`Key version ${version} is not available`);
     return k;
   }
 }
 
-function aad(ctx: FieldContext): Buffer {
+function aad(ctx: FieldContext): Buffer<ArrayBuffer> {
   for (const v of [ctx.companyId, ctx.table, ctx.column, ctx.rowId]) {
     if (!v || v.includes('|')) throw new Error('Invalid field context');
   }
   return Buffer.from(`${ctx.companyId}|${ctx.table}|${ctx.column}|${ctx.rowId}`, 'utf8');
 }
 
-export function encryptField(ring: KeyRing, plaintext: string, ctx: FieldContext): Buffer {
+export function encryptField(
+  ring: KeyRing,
+  plaintext: string,
+  ctx: FieldContext,
+): Buffer<ArrayBuffer> {
   const nonce = randomBytes(NONCE_LEN);
   const header = Buffer.alloc(3);
   header[0] = FORMAT;

@@ -14,6 +14,17 @@ export const ERRORS = {
   NOT_FOUND: { status: 404, message: 'Not found.' },
   VALIDATION_FAILED: { status: 422, message: 'Some fields are not valid.' },
   RATE_LIMITED: { status: 429, message: 'Too many requests. Try again later.' },
+  CONFLICT: { status: 409, message: 'This conflicts with an existing record.' },
+  PASSWORD_WEAK: {
+    status: 422,
+    message: 'Choose a longer password that is not a common one (at least 12 characters).',
+  },
+  TOKEN_INVALID: { status: 400, message: 'This link is not valid or has expired.' },
+  LAST_ADMIN: { status: 409, message: 'A company must keep at least one active client admin.' },
+  SERIES_IN_USE: {
+    status: 409,
+    message: 'This number series has been used and cannot be changed.',
+  },
   COMPANY_NOT_SELECTED: { status: 409, message: 'Choose a company first.' },
   COMPANY_READ_ONLY: {
     status: 409,

@@ -6,6 +6,7 @@
 import { PERMISSIONS, ROLES, uuidv7, type Permission } from '@eirs/shared';
 import { createPrismaClient } from '../src/client.js';
 import { loadEnv } from '../src/env.js';
+import { ensureChainHead } from '../src/audit.js';
 
 loadEnv();
 const database = process.env.DB_TARGET === 'test' ? process.env.DB_TEST_NAME : process.env.DB_NAME;
@@ -13,6 +14,8 @@ const db = createPrismaClient({ role: 'migrator', database, connectionLimit: 2 }
 
 async function main(): Promise<void> {
   await db.$transaction(async (tx) => {
+    // The platform audit chain (staff and system actions) starts at sequence 0.
+    await ensureChainHead(tx, null);
     const permIds = new Map<string, string>();
     for (const [code, description] of Object.entries(PERMISSIONS)) {
       const p = await tx.permission.upsert({

@@ -28,7 +28,8 @@
     "@prisma/adapter-mariadb": "7.10.1",
     "@prisma/client": "7.10.1",
     "mariadb": "3.5.4",
-    "@eirs/shared": "workspace:*"
+    "@eirs/shared": "workspace:*",
+    "@eirs/crypto": "workspace:*"
   },
   "devDependencies": {
     "prisma": "7.10.1"

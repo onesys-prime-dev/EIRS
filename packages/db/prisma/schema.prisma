@@ -160,6 +160,8 @@ model User {
   /// Encrypted (SEC-CR-2).
   mfaSecret         Bytes?     @map("mfa_secret") @db.VarBinary(255)
   mfaEnabledAt      DateTime?  @map("mfa_enabled_at") @db.DateTime(3)
+  /// Last TOTP time step accepted: a code cannot be used twice (ASVS 6.5).
+  mfaLastStep       BigInt?    @map("mfa_last_step")
   status            UserStatus @default(invited)
   failedLogins      Int        @default(0) @map("failed_logins") @db.SmallInt
   lockedUntil       DateTime?  @map("locked_until") @db.DateTime(3)
