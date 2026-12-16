@@ -1,0 +1,18 @@
+{
+  "source": "RR 1-2023: 10% and VAT-exempt on baby items; ₱1,120 becomes ₱900",
+  "input": {
+    "lines": [
+      {
+        "qty": "1",
+        "unitPrice": "1120",
+        "priceIncludesVat": true,
+        "taxType": "VATABLE",
+        "flags": ["solo_parent_child_item"]
+      }
+    ],
+    "claims": [{ "category": "SP", "lineNos": [1] }]
+  },
+  "expect": {
+    "totals": { "specialDiscount": "100.00", "vatExemptSales": "900.00", "totalDue": "900.00" }
+  }
+}

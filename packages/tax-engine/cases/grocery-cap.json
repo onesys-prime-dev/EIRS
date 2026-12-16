@@ -1,0 +1,23 @@
+{
+  "source": "JAO 24-02: 5% on basic necessities, capped at ₱125 (reached at ₱2,500 VAT-exclusive)",
+  "input": {
+    "lines": [
+      {
+        "qty": "40",
+        "unitPrice": "112",
+        "priceIncludesVat": true,
+        "taxType": "VATABLE",
+        "flags": ["bnpc"]
+      }
+    ],
+    "claims": [{ "category": "SC_BNPC", "lineNos": [1] }]
+  },
+  "expect": {
+    "totals": {
+      "specialDiscount": "125.00",
+      "vatableSales": "3875.00",
+      "vatAmount": "465.00",
+      "totalDue": "4340.00"
+    }
+  }
+}

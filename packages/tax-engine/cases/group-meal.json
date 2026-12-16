@@ -1,0 +1,24 @@
+{
+  "source": "RMC 38-2012: ₱4,480 for 4 diners with 1 senior: senior pays ₱800, others ₱3,360, bill ₱4,160",
+  "input": {
+    "lines": [
+      {
+        "qty": "1",
+        "unitPrice": "4480",
+        "priceIncludesVat": true,
+        "taxType": "VATABLE",
+        "flags": ["sc_pwd_general"]
+      }
+    ],
+    "claims": [{ "category": "SC", "lineNos": [1], "diners": 4 }]
+  },
+  "expect": {
+    "totals": {
+      "specialDiscount": "200.00",
+      "vatExemptSales": "800.00",
+      "vatableSales": "3000.00",
+      "vatAmount": "360.00",
+      "totalDue": "4160.00"
+    }
+  }
+}

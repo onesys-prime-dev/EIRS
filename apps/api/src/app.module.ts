@@ -15,6 +15,9 @@ import { SessionsService } from './modules/auth/sessions.service.js';
 import { CompanyController } from './modules/company/company.controller.js';
 import { MeController } from './modules/me/me.controller.js';
 import { SystemController } from './modules/system/system.controller.js';
+import { CustomersController } from './modules/customers/customers.controller.js';
+import { ProductsController } from './modules/products/products.controller.js';
+import { TaxController } from './modules/tax/tax.controller.js';
 import { RolesController } from './modules/users/roles.controller.js';
 import { UsersController } from './modules/users/users.controller.js';
 
@@ -27,6 +30,9 @@ export const CONTROLLERS = [
   UsersController,
   RolesController,
   AuditController,
+  CustomersController,
+  ProductsController,
+  TaxController,
 ];
 
 @Module({})

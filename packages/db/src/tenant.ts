@@ -13,9 +13,17 @@ export const SCOPED_MODELS: ReadonlySet<string> = new Set([
   'DocumentSeries',
   'UserMembership',
   'SupportGrant',
+  'Customer',
+  'Product',
   // Read-only through tenant clients; written by appendAudit() with raw SQL.
   'AuditLog',
 ]);
+
+/**
+ * Models with system default rows (company_id NULL) that every company may read but only the
+ * seed writes. A company reads its own rows and the defaults, and writes only its own.
+ */
+export const SHARED_DEFAULT_MODELS: ReadonlySet<string> = new Set(['TaxRate', 'DiscountRule']);
 
 /**
  * Relations that would reach rows of other companies from an unscoped model.
@@ -108,7 +116,27 @@ export function scopeArgs(
     return args;
   }
 
-  if (!SCOPED_MODELS.has(model)) return args;
+  if (
+    SHARED_DEFAULT_MODELS.has(model) &&
+    (READ_MANY.has(operation) || operation.startsWith('findUnique'))
+  ) {
+    // Asking for the defaults only (companyId null) is allowed on reads.
+    const raw = isObj(args.where) ? args.where : {};
+    const w = raw.companyId === null ? raw : checkWhere(raw, companyId, model);
+    const own = { OR: [{ companyId }, { companyId: null }] };
+    // Added under AND so a caller's own OR can never replace the company condition.
+    const extra: unknown[] = Array.isArray(w.AND)
+      ? (w.AND as unknown[])
+      : w.AND === undefined
+        ? []
+        : [w.AND];
+    args.where = operation.startsWith('findUnique')
+      ? { ...w, AND: [...extra, own] }
+      : { AND: [w, own] };
+    return args;
+  }
+  // Writes to shared-default models are scoped like any company model (never the NULL rows).
+  if (!SCOPED_MODELS.has(model) && !SHARED_DEFAULT_MODELS.has(model)) return args;
 
   if (operation === 'create') {
     checkNoCompanyChange(args.data, companyId, model);

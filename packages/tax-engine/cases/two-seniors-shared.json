@@ -1,0 +1,27 @@
+{
+  "source": "RMC 38-2012 applied twice: two seniors among four diners",
+  "input": {
+    "lines": [
+      {
+        "qty": "1",
+        "unitPrice": "4480",
+        "priceIncludesVat": true,
+        "taxType": "VATABLE",
+        "flags": ["sc_pwd_general"]
+      }
+    ],
+    "claims": [
+      { "category": "SC", "lineNos": [1], "diners": 4 },
+      { "category": "SC", "lineNos": [1], "diners": 4 }
+    ]
+  },
+  "expect": {
+    "totals": {
+      "specialDiscount": "400.00",
+      "vatExemptSales": "1600.00",
+      "vatableSales": "2000.00",
+      "vatAmount": "240.00",
+      "totalDue": "3840.00"
+    }
+  }
+}

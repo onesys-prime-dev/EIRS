@@ -1,0 +1,19 @@
+{
+  "source": "RR 7-2010 §5: the special discount wins over a small promo",
+  "input": {
+    "lines": [
+      {
+        "qty": "1",
+        "unitPrice": "1120",
+        "priceIncludesVat": true,
+        "taxType": "VATABLE",
+        "lineDiscount": "100",
+        "flags": ["sc_pwd_general"]
+      }
+    ],
+    "claims": [{ "category": "SC", "lineNos": [1] }]
+  },
+  "expect": {
+    "totals": { "specialDiscount": "200.00", "regularDiscount": "0.00", "totalDue": "800.00" }
+  }
+}

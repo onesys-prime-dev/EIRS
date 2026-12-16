@@ -35,3 +35,12 @@ GRANT SELECT ON {{db}}.system_settings TO {{app}};
 GRANT SELECT ON {{db}}.key_versions TO {{app}};
 GRANT SELECT ON {{db}}.backup_runs TO {{app}};
 GRANT SELECT ON {{db}}._prisma_migrations TO {{app}};
+
+-- Master data (deactivated, never deleted).
+GRANT SELECT, INSERT, UPDATE ON {{db}}.customers TO {{app}};
+GRANT SELECT, INSERT, UPDATE ON {{db}}.products TO {{app}};
+
+-- Tax: rows are added; a discount rule's approval is the only change (triggers check the rest).
+GRANT SELECT, INSERT ON {{db}}.tax_rates TO {{app}};
+GRANT SELECT, INSERT ON {{db}}.discount_rules TO {{app}};
+GRANT UPDATE (active, approved_by, approved_at) ON {{db}}.discount_rules TO {{app}};

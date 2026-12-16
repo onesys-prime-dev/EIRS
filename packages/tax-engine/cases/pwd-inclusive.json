@@ -1,0 +1,18 @@
+{
+  "source": "RR 5-2017: PWD is treated like Senior Citizen",
+  "input": {
+    "lines": [
+      {
+        "qty": "1",
+        "unitPrice": "1120",
+        "priceIncludesVat": true,
+        "taxType": "VATABLE",
+        "flags": ["sc_pwd_general"]
+      }
+    ],
+    "claims": [{ "category": "PWD", "lineNos": [1] }]
+  },
+  "expect": {
+    "totals": { "specialDiscount": "200.00", "vatExemptSales": "800.00", "totalDue": "800.00" }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "source": "RR 7-2010 §5: promo or the 20%, whichever is higher for the buyer, never both",
+  "input": {
+    "lines": [
+      {
+        "qty": "1",
+        "unitPrice": "1120",
+        "priceIncludesVat": true,
+        "taxType": "VATABLE",
+        "lineDiscount": "500",
+        "flags": ["sc_pwd_general"]
+      }
+    ],
+    "claims": [{ "category": "SC", "lineNos": [1] }]
+  },
+  "expect": {
+    "totals": { "specialDiscount": "0.00", "regularDiscount": "500.00", "totalDue": "620.00" },
+    "claims": [{ "discount": "0.00", "notApplied": [{ "lineNo": 1, "reason": "promo_better" }] }]
+  }
+}

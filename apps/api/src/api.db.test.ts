@@ -529,6 +529,177 @@ describe('audit chain', () => {
   });
 });
 
+describe('master data: customers and products (Step 2)', () => {
+  let a: Client;
+  let b: Client;
+  beforeAll(async () => {
+    a = await signIn(adminA, A.id);
+    b = await signIn(adminB, B.id);
+  });
+
+  const errorCode = (r: { body: Record<string, unknown> }) =>
+    (r.body.error as { code?: string } | undefined)?.code;
+
+  it('stores the TIN encrypted, masks it in lists and finds it by search', async () => {
+    const digits = String(randomInt(100_000_000, 999_999_999));
+    const dashed = `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}`;
+    const made = await a.req('POST', '/api/customers', {
+      name: `Buyer ${run}`,
+      tin: `${dashed}-00002`,
+      category: 'business',
+    });
+    expect(made.status).toBe(201);
+    expect(made.body.tin).toBe(dashed);
+    expect(made.body.branchCode).toBe('00002');
+    const id = made.body.id as string;
+
+    const row = await prisma.customer.findUniqueOrThrow({ where: { id } });
+    expect(Buffer.from(row.tinEnc!).toString('latin1')).not.toContain(digits);
+    expect(row.tinBidx).toHaveLength(32);
+
+    const list = await a.req('GET', '/api/customers?limit=200');
+    expect(JSON.stringify(list.body)).not.toContain(dashed);
+    expect(JSON.stringify(list.body)).toContain(`***-***-${digits.slice(6)}`);
+
+    const found = await a.req('POST', '/api/customers/search', { tin: digits });
+    expect((found.body.items as { id: string }[]).map((c) => c.id)).toEqual([id]);
+
+    const audit = await prisma.auditLog.findMany({ where: { entityId: id } });
+    const logged = JSON.stringify(audit.map((e) => [e.beforeJson, e.afterJson]));
+    expect(logged).toContain('[encrypted]');
+    expect(logged).not.toContain(digits);
+
+    // Same TIN and branch: refused. Another branch of the same business: allowed.
+    const again = { name: 'Again', tin: digits, category: 'business' };
+    const dup = await a.req('POST', '/api/customers', { ...again, branchCode: '00002' });
+    expect([dup.status, errorCode(dup)]).toEqual([409, 'CONFLICT']);
+    expect((await a.req('POST', '/api/customers', again)).status).toBe(201);
+
+    // A changed TIN without a branch code keeps the branch code on file.
+    const next = String(randomInt(100_000_000, 999_999_999));
+    const changed = await a.req('PATCH', `/api/customers/${id}`, { tin: next });
+    expect(changed.status).toBe(200);
+    expect(changed.body.branchCode).toBe('00002');
+  });
+
+  it('keeps customers and products inside their company', async () => {
+    const digits = String(randomInt(100_000_000, 999_999_999));
+    const c = await a.req('POST', '/api/customers', {
+      name: 'Only A',
+      tin: digits,
+      category: 'individual',
+    });
+    const p = await a.req('POST', '/api/products', product('ONLY-A'));
+    expect([c.status, p.status]).toEqual([201, 201]);
+    const cid = c.body.id as string;
+    const pid = p.body.id as string;
+
+    expect((await b.req('GET', `/api/customers/${cid}`)).status).toBe(404);
+    expect((await b.req('PATCH', `/api/customers/${cid}`, { name: 'Taken' })).status).toBe(404);
+    expect((await b.req('GET', `/api/products/${pid}`)).status).toBe(404);
+    expect((await b.req('POST', '/api/customers/search', { tin: digits })).body.items).toEqual([]);
+    // The same TIN and product code are free in another company.
+    const own = { name: 'Also B', tin: digits, category: 'individual' };
+    expect((await b.req('POST', '/api/customers', own)).status).toBe(201);
+    expect((await b.req('POST', '/api/products', product('ONLY-A'))).status).toBe(201);
+    const preview = await b.req('POST', '/api/tax/preview', {
+      lines: [{ productId: pid, qty: '1' }],
+    });
+    expect(preview.status).toBe(404);
+  });
+
+  it('checks product input', async () => {
+    const made = await a.req('POST', '/api/products', product('P-1'));
+    expect(made.status).toBe(201);
+    expect(made.body.unitPrice).toBe('112');
+    const dup = await a.req('POST', '/api/products', product('P-1'));
+    expect([dup.status, errorCode(dup)]).toEqual([409, 'CONFLICT']);
+    for (const bad of [
+      { unitPrice: '-1' },
+      { unitPrice: '1.00001' },
+      { discountFlags: ['free_for_all'] },
+      { taxType: 'NONE' },
+    ]) {
+      const r = await a.req('POST', '/api/products', { ...product('P-2'), ...bad });
+      expect([r.status, errorCode(r)]).toEqual([422, 'VALIDATION_FAILED']);
+    }
+  });
+});
+
+describe('tax rules and preview (Step 2)', () => {
+  let a: Client;
+  let b: Client;
+  beforeAll(async () => {
+    a = await signIn(adminA, A.id);
+    b = await signIn(adminB, B.id);
+  });
+
+  const claim = {
+    lines: [
+      {
+        qty: '1',
+        unitPrice: '112',
+        priceIncludesVat: true,
+        taxType: 'VATABLE',
+        flags: ['sc_pwd_general'],
+      },
+    ],
+    claims: [{ category: 'SC', lineNos: [1] }],
+  };
+
+  it('applies a discount only after the company approves the rule', async () => {
+    const before = await a.req('POST', '/api/tax/preview', claim);
+    expect(before.status).toBe(200);
+    expect(before.body.vatRate).toBe('0.12');
+    expect(before.body.totals).toMatchObject({ totalDue: '112.00', vatAmount: '12.00' });
+
+    type Rule = { id: string; category: string; system: boolean; active: boolean };
+    const rules = (await a.req('GET', '/api/tax/discount-rules')).body as unknown as Rule[];
+    const sc = rules.find((r) => r.system && r.category === 'SC')!;
+    expect(sc.active).toBe(false);
+    const ok = await a.req('POST', `/api/tax/discount-rules/${sc.id}/approve`, {});
+    expect(ok.status).toBe(200);
+    expect(ok.body).toMatchObject({ system: false, active: true, category: 'SC' });
+    expect((await a.req('POST', `/api/tax/discount-rules/${sc.id}/approve`, {})).status).toBe(409);
+
+    // VAT-exempt sale of 100.00, then 20% off.
+    const after = await a.req('POST', '/api/tax/preview', claim);
+    expect(after.body.totals).toMatchObject({ totalDue: '80.00', vatAmount: '0.00' });
+    // The other company has approved nothing.
+    const other = await b.req('POST', '/api/tax/preview', claim);
+    expect(other.body.totals).toMatchObject({ totalDue: '112.00' });
+  });
+
+  it('accepts new VAT rates only from today on, per company', async () => {
+    const past = await a.req('POST', '/api/tax/rates', {
+      vatRate: '0.10',
+      effectiveFrom: '2020-01-01',
+    });
+    expect(past.status).toBe(422);
+    const next = await a.req('POST', '/api/tax/rates', {
+      vatRate: '0.10',
+      effectiveFrom: '2099-01-01',
+    });
+    expect(next.status).toBe(201);
+    const later = await a.req('POST', '/api/tax/preview', { ...claim, date: '2099-06-01' });
+    expect(later.body.vatRate).toBe('0.1');
+    const mine = await b.req('GET', '/api/tax/rates');
+    expect(JSON.stringify(mine.body.items)).not.toContain('2099-01-01');
+  });
+});
+
+function product(code: string) {
+  return {
+    code,
+    description: `Item ${code}`,
+    unit: 'pc',
+    unitPrice: '112.0000',
+    priceIncludesVat: true,
+    taxType: 'VATABLE',
+    discountFlags: ['sc_pwd_general'],
+  };
+}
+
 /**
  * Route × role (Step 1 test, SEC-AZ-1): every permission route is called by every company role,
  * and the guard's answer must match the matrix in packages/shared. Requests carry a body the

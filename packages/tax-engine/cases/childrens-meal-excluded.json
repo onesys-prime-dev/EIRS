@@ -1,0 +1,24 @@
+{
+  "source": "RR 7-2010 §6: no 20% on children's meals",
+  "input": {
+    "lines": [
+      {
+        "qty": "1",
+        "unitPrice": "224",
+        "priceIncludesVat": true,
+        "taxType": "VATABLE",
+        "flags": ["sc_pwd_general", "childrens_meal"]
+      }
+    ],
+    "claims": [{ "category": "SC", "lineNos": [1] }]
+  },
+  "expect": {
+    "totals": {
+      "specialDiscount": "0.00",
+      "vatableSales": "200.00",
+      "vatAmount": "24.00",
+      "totalDue": "224.00"
+    },
+    "claims": [{ "notApplied": [{ "lineNo": 1, "reason": "excluded_item" }] }]
+  }
+}

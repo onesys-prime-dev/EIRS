@@ -1,0 +1,25 @@
+{
+  "source": "RR 7-2010: ₱1,120 VAT-inclusive, Senior Citizen pays ₱800",
+  "input": {
+    "lines": [
+      {
+        "qty": "1",
+        "unitPrice": "1120",
+        "priceIncludesVat": true,
+        "taxType": "VATABLE",
+        "flags": ["sc_pwd_general"]
+      }
+    ],
+    "claims": [{ "category": "SC", "lineNos": [1] }]
+  },
+  "expect": {
+    "totals": {
+      "specialDiscount": "200.00",
+      "vatRemoved": "120.00",
+      "vatExemptSales": "800.00",
+      "vatableSales": "0.00",
+      "vatAmount": "0.00",
+      "totalDue": "800.00"
+    }
+  }
+}

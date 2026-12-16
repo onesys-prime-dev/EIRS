@@ -1,6 +1,6 @@
 {
   "name": "@eirs/tax-engine",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "Tax engine: pure functions, no I/O (system-design 6.3)",
   "type": "module",
@@ -13,5 +13,8 @@
   },
   "files": [
     "dist"
-  ]
+  ],
+  "dependencies": {
+    "@eirs/shared": "workspace:*"
+  }
 }

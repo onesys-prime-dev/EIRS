@@ -1,0 +1,7 @@
+{
+  "source": "Design decision: for VAT-inclusive prices the total equals the price paid; VAT is the difference",
+  "input": {
+    "lines": [{ "qty": "1", "unitPrice": "10.07", "priceIncludesVat": true, "taxType": "VATABLE" }]
+  },
+  "expect": { "totals": { "vatableSales": "8.99", "vatAmount": "1.08", "totalDue": "10.07" } }
+}

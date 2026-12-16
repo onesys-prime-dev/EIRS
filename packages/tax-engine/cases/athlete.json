@@ -1,0 +1,24 @@
+{
+  "source": "RR 13-2020: not VAT-exempt; VAT on the discounted price; ₱1,120 becomes ₱896",
+  "input": {
+    "lines": [
+      {
+        "qty": "1",
+        "unitPrice": "1120",
+        "priceIncludesVat": true,
+        "taxType": "VATABLE",
+        "flags": ["nac_item"]
+      }
+    ],
+    "claims": [{ "category": "NAC", "lineNos": [1] }]
+  },
+  "expect": {
+    "totals": {
+      "specialDiscount": "200.00",
+      "vatableSales": "800.00",
+      "vatAmount": "96.00",
+      "vatRemoved": "24.00",
+      "totalDue": "896.00"
+    }
+  }
+}

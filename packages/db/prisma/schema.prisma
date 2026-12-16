@@ -73,6 +73,10 @@ model Company {
   series        DocumentSeries[]
   memberships   UserMembership[]
   supportGrants SupportGrant[]
+  customers     Customer[]
+  products      Product[]
+  taxRates      TaxRate[]
+  discountRules DiscountRule[]
 
   @@unique([productionKey], map: "uq_companies_production_key")
   @@index([sandboxOf])
@@ -471,4 +475,121 @@ model License {
   status        LicenseStatus
 
   @@map("licenses")
+}
+
+// ───────────────────────── 3. Master data and tax ─────────────────────────
+
+enum CustomerCategory {
+  individual
+  business
+  government
+}
+
+enum TaxType {
+  VATABLE
+  EXEMPT
+  ZERO_RATED
+}
+
+enum DiscountCategory {
+  SC
+  PWD
+  NAC
+  SP
+  SC_BNPC
+  PWD_BNPC
+}
+
+model Customer {
+  id          String           @id @db.Char(36)
+  companyId   String           @map("company_id") @db.Char(36)
+  code        String?          @db.VarChar(50)
+  name        String           @db.VarChar(255)
+  /// AES-256-GCM (SEC-CR-2); an individual's TIN is sensitive personal information.
+  tinEnc      Bytes?           @map("tin_enc") @db.VarBinary(512)
+  /// HMAC blind index of the TIN digits (SEC-CR-3).
+  tinBidx     Bytes?           @map("tin_bidx") @db.Binary(32)
+  /// The buyer's TIN branch code; "00000" whenever a TIN is given without one.
+  branchCode  String?          @map("branch_code") @db.Char(5)
+  addressLine String?          @map("address_line") @db.VarChar(255)
+  barangay    String?          @db.VarChar(100)
+  city        String?          @db.VarChar(100)
+  province    String?          @db.VarChar(100)
+  zip         String?          @db.VarChar(10)
+  category    CustomerCategory
+  email       String?          @db.VarChar(254)
+  status      ActiveStatus     @default(active)
+  createdAt   DateTime         @default(now()) @map("created_at") @db.DateTime(3)
+  createdBy   String?          @map("created_by") @db.Char(36)
+  updatedAt   DateTime         @default(now()) @updatedAt @map("updated_at") @db.DateTime(3)
+  updatedBy   String?          @map("updated_by") @db.Char(36)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, code])
+  @@unique([companyId, tinBidx, branchCode])
+  @@index([companyId, name])
+  @@map("customers")
+}
+
+model Product {
+  id               String       @id @db.Char(36)
+  companyId        String       @map("company_id") @db.Char(36)
+  code             String       @db.VarChar(50)
+  description      String       @db.VarChar(500)
+  unit             String       @db.VarChar(20)
+  unitPrice        Decimal      @map("unit_price") @db.Decimal(18, 4)
+  priceIncludesVat Boolean      @map("price_includes_vat")
+  taxType          TaxType      @map("tax_type")
+  discountFlags    Json         @map("discount_flags")
+  status           ActiveStatus @default(active)
+  createdAt        DateTime     @default(now()) @map("created_at") @db.DateTime(3)
+  createdBy        String?      @map("created_by") @db.Char(36)
+  updatedAt        DateTime     @default(now()) @updatedAt @map("updated_at") @db.DateTime(3)
+  updatedBy        String?      @map("updated_by") @db.Char(36)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, code])
+  @@index([companyId, description(length: 100)])
+  @@map("products")
+}
+
+/// VAT rates. companyId NULL = system default. Rows are added, never edited.
+model TaxRate {
+  id            String   @id @db.Char(36)
+  companyId     String?  @map("company_id") @db.Char(36)
+  vatRate       Decimal  @map("vat_rate") @db.Decimal(7, 6)
+  effectiveFrom DateTime @map("effective_from") @db.Date
+  approvedBy    String?  @map("approved_by") @db.Char(36)
+  createdAt     DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  createdBy     String?  @map("created_by") @db.Char(36)
+
+  company Company? @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, effectiveFrom])
+  @@map("tax_rates")
+}
+
+/// Special discount rules. A rule applies only once a company has approved it.
+model DiscountRule {
+  id            String           @id @db.Char(36)
+  companyId     String?          @map("company_id") @db.Char(36)
+  category      DiscountCategory
+  rate          Decimal          @db.Decimal(7, 6)
+  vatExempt     Boolean          @map("vat_exempt")
+  eligibleFlag  String           @map("eligible_flag") @db.VarChar(30)
+  excludedFlags Json             @map("excluded_flags")
+  capAmount     Decimal?         @map("cap_amount") @db.Decimal(18, 2)
+  effectiveFrom DateTime         @map("effective_from") @db.Date
+  active        Boolean          @default(false)
+  approvedBy    String?          @map("approved_by") @db.Char(36)
+  approvedAt    DateTime?        @map("approved_at") @db.DateTime(3)
+  createdAt     DateTime         @default(now()) @map("created_at") @db.DateTime(3)
+  createdBy     String?          @map("created_by") @db.Char(36)
+
+  company Company? @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, category, effectiveFrom])
+  @@map("discount_rules")
 }

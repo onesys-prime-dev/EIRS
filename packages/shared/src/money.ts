@@ -98,3 +98,10 @@ export function parseRate(s: string): Decimal {
 export const moneyPattern = MONEY_RE;
 export const pricePattern = PRICE_RE;
 export const ratePattern = RATE_RE;
+
+/** A unit price or quantity as a string with up to 4 decimals, without trailing zeros. */
+export function formatQty(d: Decimal): string {
+  // Decimal.toFixed is exact (not Number.toFixed).
+  // eslint-disable-next-line no-restricted-syntax
+  return d.toDecimalPlaces(4, Decimal.ROUND_HALF_UP).toFixed();
+}

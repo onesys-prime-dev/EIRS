@@ -1,0 +1,20 @@
+{
+  "source": "RR 7-2024: one invoice may mix VATable, zero-rated and exempt lines; EIS needs totals per class",
+  "input": {
+    "lines": [
+      { "qty": "2", "unitPrice": "100", "priceIncludesVat": false, "taxType": "VATABLE" },
+      { "qty": "1", "unitPrice": "500", "priceIncludesVat": false, "taxType": "EXEMPT" },
+      { "qty": "3", "unitPrice": "10.50", "priceIncludesVat": false, "taxType": "ZERO_RATED" }
+    ]
+  },
+  "expect": {
+    "totals": {
+      "vatableSales": "200.00",
+      "vatAmount": "24.00",
+      "vatExemptSales": "500.00",
+      "zeroRatedSales": "31.50",
+      "totalDue": "755.50"
+    },
+    "classTotals": { "vatable": "224.00", "zeroRated": "31.50", "exempt": "500.00" }
+  }
+}

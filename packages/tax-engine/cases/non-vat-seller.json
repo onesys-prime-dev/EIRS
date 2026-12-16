@@ -1,0 +1,24 @@
+{
+  "source": "A non-VAT seller charges no VAT; the Senior Citizen 20% still applies",
+  "input": {
+    "vatRegistered": false,
+    "lines": [
+      {
+        "qty": "1",
+        "unitPrice": "1000",
+        "priceIncludesVat": true,
+        "taxType": "VATABLE",
+        "flags": ["sc_pwd_general"]
+      }
+    ],
+    "claims": [{ "category": "SC", "lineNos": [1] }]
+  },
+  "expect": {
+    "totals": {
+      "specialDiscount": "200.00",
+      "vatAmount": "0.00",
+      "vatExemptSales": "800.00",
+      "totalDue": "800.00"
+    }
+  }
+}
