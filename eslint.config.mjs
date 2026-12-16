@@ -98,6 +98,17 @@ export default tseslint.config(
   { files: ['packages/db/src/**'], rules: boundary(['shared', 'crypto']) },
   { files: ['packages/bir-adapter/src/**'], rules: boundary(['shared', 'crypto']) },
   { files: ['apps/web/src/**'], rules: boundary(['shared', 'tax-engine']) },
+  {
+    files: ['apps/web/src/**'],
+    languageOptions: { globals: { ...globals.browser } },
+    // react-hook-form's handleSubmit(async …) in onSubmit handles its own promise.
+    rules: {
+      '@typescript-eslint/no-misused-promises': [
+        'error',
+        { checksVoidReturn: { attributes: false } },
+      ],
+    },
+  },
   { files: ['apps/fake-bir/src/**'], rules: boundary(['shared']) },
   {
     files: ['**/*.test.ts', '**/*.db.test.ts'],

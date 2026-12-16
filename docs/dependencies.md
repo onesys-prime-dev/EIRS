@@ -7,7 +7,7 @@ Every package added to the project is listed here with its purpose and who appro
 | Package | Version | Used in | Purpose | Approved by |
 |---|---|---|---|---|
 | `decimal.js` | 10.6.0 | shared | Exact decimal arithmetic for money (system-design §3.3) | Proposed (Step 0) |
-| `zod` | 4.6.7 | shared, api | Input validation schemas | Proposed (Step 0) |
+| `zod` | 4.6.7 | shared, api, web | Input validation schemas | Proposed (Step 0) |
 | `@prisma/client` | 7.10.1 | db | Database client | Proposed (Step 0) |
 | `@prisma/adapter-mariadb` | 7.10.1 | db | Prisma 7 driver adapter for MySQL (Prisma 7 has no mysql2 adapter) | Proposed (Step 0) |
 | `mariadb` | 3.5.4 | db | MySQL driver used by the adapter and the admin scripts; 3.5.4 fixes the 2026 high-severity advisories | Proposed (Step 0) |
@@ -18,6 +18,11 @@ Every package added to the project is listed here with its purpose and who appro
 | `helmet` | 9.0.0 | api | Security headers: strict CSP, HSTS, no sniffing (SEC-WEB-1) | Proposed (Step 1) |
 | `nodemailer` | 10.6.5 | api | Sends account emails (invite, reset, lockout) through SMTP; Mailpit on developer PCs | Proposed (Step 1) |
 | `pino` | 10.4.0 | api, worker | JSON logs with redaction of secrets and personal data (SEC-LG-1) | Proposed (Step 1) |
+| `react`, `react-dom` | 19.3.1 | web | Screens (system-design §2) | Proposed (Step 1) |
+| `react-router` | 8.5.3 | web | Screen routes | Proposed (Step 1) |
+| `@tanstack/react-query` | 5.108.7 | web | Server data cache and refresh | Proposed (Step 1) |
+| `react-hook-form`, `@hookform/resolvers` | 7.93.0, 7.0.12 | web | Forms validated with the same zod rules as the API | Proposed (Step 1) |
+| `qrcode` | 1.5.4 | web | Draws the authenticator set-up QR code in the browser, so the secret never goes to a third-party service | Proposed (Step 1) |
 
 ## Development and build
 
@@ -35,6 +40,9 @@ Every package added to the project is listed here with its purpose and who appro
 | `fast-check` | 4.11.0 | root | Property-based tests (money, tax) | Proposed (Step 0) |
 | `tsx` | 4.23.15 | root | Runs TypeScript scripts (seed, admin) | Proposed (Step 0) |
 | `@types/express`, `@types/nodemailer` | 5.0.6, 8.0.2 | api | Types | Proposed (Step 1) |
+| `vite`, `@vitejs/plugin-react` | 8.4.2, 6.3.1 | web | Dev server and build of the screens to static files | Proposed (Step 1) |
+| `tailwindcss`, `@tailwindcss/vite` | 4.3.5 | web | Styles, built to one CSS file (no inline styles at run time) | Proposed (Step 1) |
+| `@types/react`, `@types/react-dom`, `@types/qrcode` | 19.3.3, 19.3.0, 1.5.6 | web | Types | Proposed (Step 1) |
 
 Install scripts allowed (`allowBuilds` in `pnpm-workspace.yaml`): `prisma`, `@prisma/engines`, `esbuild`, `@swc/core`. Any other package with an install script fails the install (`strictDepBuilds`).
 

@@ -1,0 +1,216 @@
+import { ERRORS, type ErrorCode } from '@eirs/shared';
+
+/**
+ * Calls the screens' API (/api, same origin). The session cookie is HttpOnly, so the screens never
+ * see it; every change sends the per-session CSRF token in X-CSRF-Token (SEC-AU-6). The token is
+ * kept in sessionStorage so a page reload in the middle of two-step sign-in still works.
+ */
+const CSRF_KEY = 'eirs.csrf';
+
+export function setCsrf(token: string | null | undefined): void {
+  if (token) sessionStorage.setItem(CSRF_KEY, token);
+  else sessionStorage.removeItem(CSRF_KEY);
+}
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: ErrorCode | 'NETWORK',
+    message: string,
+    readonly field?: string,
+    readonly requestId?: string,
+  ) {
+    super(message);
+  }
+}
+
+interface ErrorBody {
+  error?: { code?: string; message?: string; field?: string; requestId?: string };
+}
+
+/** Listeners for "the session has ended" (the app sends the user to the login screen). */
+const expiredListeners = new Set<() => void>();
+export function onSessionExpired(fn: () => void): () => void {
+  expiredListeners.add(fn);
+  return () => expiredListeners.delete(fn);
+}
+
+export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = { accept: 'application/json' };
+  if (body !== undefined) headers['content-type'] = 'application/json';
+  if (method !== 'GET') {
+    const csrf = sessionStorage.getItem(CSRF_KEY);
+    if (csrf) headers['x-csrf-token'] = csrf;
+  }
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
+  } catch {
+    throw new ApiError(
+      0,
+      'NETWORK',
+      'Cannot reach the server. Check the connection and try again.',
+    );
+  }
+  const text = await res.text();
+  const data: unknown = text ? JSON.parse(text) : undefined;
+  if (!res.ok) {
+    const e = (data as ErrorBody | undefined)?.error;
+    const code = (e?.code && e.code in ERRORS ? e.code : 'INTERNAL') as ErrorCode;
+    if (code === 'AUTH_SESSION_EXPIRED') {
+      setCsrf(null);
+      for (const fn of expiredListeners) fn();
+    }
+    throw new ApiError(
+      res.status,
+      code,
+      e?.message ?? ERRORS[code].message,
+      e?.field,
+      e?.requestId,
+    );
+  }
+  if (data && typeof data === 'object' && 'csrfToken' in data) {
+    setCsrf((data as { csrfToken?: string }).csrfToken);
+  }
+  return data as T;
+}
+
+export const get = <T>(path: string) => api<T>('GET', path);
+export const post = <T>(path: string, body?: unknown) => api<T>('POST', path, body ?? {});
+export const patch = <T>(path: string, body: unknown) => api<T>('PATCH', path, body);
+export const del = <T>(path: string) => api<T>('DELETE', path);
+
+/** A message for the user, with the request ID when the server gave one. */
+export function errorText(e: unknown): string {
+  if (e instanceof ApiError)
+    return e.requestId ? `${e.message} (Request ${e.requestId.slice(0, 8)})` : e.message;
+  return 'Something went wrong.';
+}
+
+// ───────── response types (match apps/api) ─────────
+
+export interface Me {
+  user: {
+    id: string;
+    email: string;
+    name: string;
+    mfaEnabled: boolean;
+    lastLoginAt: string | null;
+  };
+  memberships: {
+    companyId: string;
+    companyName: string;
+    accessMode: string;
+    role: string;
+    branchId: string | null;
+  }[];
+  activeCompanyId: string | null;
+  role: string | null;
+  branchId: string | null;
+  permissions: string[];
+  csrfToken: string;
+}
+
+export interface Company {
+  id: string;
+  registeredName: string;
+  tradeName: string | null;
+  tin: string;
+  headOfficeBranchCode: string;
+  rdoCode: string;
+  addressLine: string;
+  barangay: string | null;
+  city: string;
+  province: string;
+  zip: string;
+  vatRegistered: boolean;
+  businessStyle: string | null;
+  ptiNumber: string | null;
+  ptiDate: string | null;
+  eisCertNumber: string | null;
+  acknowledgementCertNo: string | null;
+  acknowledgementCertDate: string | null;
+  birEnvironment: string;
+  accessMode: string;
+}
+
+export interface Branch {
+  id: string;
+  branchCode: string;
+  name: string;
+  addressLine: string;
+  barangay: string | null;
+  city: string;
+  province: string;
+  zip: string;
+  isHeadOffice: boolean;
+  status: 'active' | 'inactive';
+}
+
+export interface Series {
+  id: string;
+  branchId: string;
+  docType: 'INVOICE' | 'CREDIT_MEMO';
+  prefix: string;
+  padding: number;
+  startNumber: string;
+  nextNumber: string;
+  endNumber: string | null;
+  status: 'active' | 'closed';
+  firstUsedAt: string | null;
+}
+
+export interface UserRow {
+  userId: string;
+  email: string;
+  name: string;
+  role: string;
+  branchId: string | null;
+  membershipStatus: 'active' | 'deactivated';
+  userStatus: string;
+  mfaEnabled: boolean;
+  lastLoginAt: string | null;
+}
+
+export interface RolesMatrix {
+  permissions: { code: string; description: string; branchScoped: boolean; stepUp: boolean }[];
+  roles: { code: string; name: string; permissions: string[] }[];
+}
+
+export interface AuditItem {
+  seq: string;
+  occurredAt: string;
+  actorType: string;
+  actorName: string;
+  roleCode: string | null;
+  ip: string | null;
+  module: string;
+  action: string;
+  entityType: string | null;
+  entityId: string | null;
+  before: unknown;
+  after: unknown;
+  rowHash: string;
+}
+
+export interface SessionRow {
+  id: string;
+  current: boolean;
+  createdAt: string;
+  lastSeenAt: string;
+  ip: string | null;
+  userAgent: string | null;
+}
+
+export interface Version {
+  name: string;
+  version: string;
+  release: string;
+  mode: string;
+}

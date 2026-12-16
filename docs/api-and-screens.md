@@ -223,7 +223,7 @@ All reports: period, branch filter, screen + PDF + XLSX, software name and versi
 |---|---|---|---|---|
 | Access | Login (footer shows name and version) | `/login` | Everyone | 1 |
 | | Two-step code; first-login set-up (password, authenticator, recovery codes) | `/login/mfa`, `/welcome` | Everyone | 1 |
-| | Forgot and reset password; accept invitation | `/password/*`, `/invite/:token` | Everyone | 1 |
+| | Forgot and reset password; accept invitation | `/password/forgot`, `/password/reset#<token>`, `/invite#<token>` (the token is in the URL fragment, so it never reaches server logs) | Everyone | 1 |
 | | About panel (name, version, release, licence status) | dialog | Everyone | 1 |
 | | My profile: password, authenticator, recovery codes, sessions | `/me` | Everyone | 1 |
 | Home | Dashboard: sales today and month by branch, waiting for BIR, failed sends, alerts | `/` | All company roles (content by permission) | 5 |

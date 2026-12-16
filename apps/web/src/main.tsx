@@ -1,0 +1,101 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { StrictMode, useEffect } from 'react';
+import { createRoot } from 'react-dom/client';
+import { createBrowserRouter, Outlet, RouterProvider, useNavigate } from 'react-router';
+import { onSessionExpired } from './api';
+import { Layout } from './components/Layout';
+import { AuditPage } from './pages/audit';
+import {
+  ChooseCompanyPage,
+  ForgotPage,
+  InvitePage,
+  LoginPage,
+  MfaPage,
+  ResetPage,
+  WelcomePage,
+} from './pages/auth';
+import { BranchesPage, CompanyPage, SeriesPage } from './pages/company';
+import { HomePage, MePage } from './pages/me';
+import { UsersPage } from './pages/users';
+import { RequireCompany, RequirePermission, RequireSession } from './session';
+import './index.css';
+
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: false, refetchOnWindowFocus: true, staleTime: 15_000 } },
+});
+
+/** When any call says the session ended, clear cached data and go to the login screen. */
+function Root() {
+  const navigate = useNavigate();
+  useEffect(
+    () =>
+      onSessionExpired(() => {
+        queryClient.clear();
+        void navigate('/login', { replace: true });
+      }),
+    [navigate],
+  );
+  return <Outlet />;
+}
+
+function NotFound() {
+  return <p className="p-6 text-sm">Page not found.</p>;
+}
+
+// Routes from api-and-screens §5 (Step 1 screens).
+const router = createBrowserRouter([
+  {
+    element: <Root />,
+    children: [
+      { path: '/login', element: <LoginPage /> },
+      { path: '/login/mfa', element: <MfaPage /> },
+      { path: '/welcome', element: <WelcomePage /> },
+      { path: '/password/forgot', element: <ForgotPage /> },
+      { path: '/password/reset', element: <ResetPage /> },
+      { path: '/invite', element: <InvitePage /> },
+      {
+        element: <RequireSession />,
+        children: [
+          { path: '/choose-company', element: <ChooseCompanyPage /> },
+          {
+            element: <RequireCompany />,
+            children: [
+              {
+                element: <Layout />,
+                children: [
+                  { path: '/', element: <HomePage /> },
+                  { path: '/me', element: <MePage /> },
+                  {
+                    element: <RequirePermission permission="audit.view" />,
+                    children: [{ path: '/audit', element: <AuditPage /> }],
+                  },
+                  {
+                    element: <RequirePermission permission="company.view" />,
+                    children: [
+                      { path: '/settings/company', element: <CompanyPage /> },
+                      { path: '/settings/branches', element: <BranchesPage /> },
+                      { path: '/settings/series', element: <SeriesPage /> },
+                    ],
+                  },
+                  {
+                    element: <RequirePermission permission="user.view" />,
+                    children: [{ path: '/settings/users', element: <UsersPage /> }],
+                  },
+                  { path: '*', element: <NotFound /> },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+]);
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
+  </StrictMode>,
+);

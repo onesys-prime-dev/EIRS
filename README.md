@@ -51,7 +51,7 @@ Local development on Windows with Laragon. Made-up data only: production data is
    | `eirs_app` | The API and the worker | Data only: insert-only on issued records and the audit trail, column-level updates elsewhere (data-model §11) |
 
    `setup` also turns on `log_bin_trust_function_creators` (needed for the migrator to create triggers without SUPER; safe with row-based binary logs). Run `pnpm db:admin grants` again after any migration that adds tables.
-8. Check everything: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:db`. Then `pnpm dev`. 
+8. Check everything: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:db`.
 9. Make a made-up company to sign in with. This prints a one-time invite link for its first client admin (open it, set a password, then set up two-step verification):
 
    ```sh
@@ -71,6 +71,7 @@ Local development on Windows with Laragon. Made-up data only: production data is
     ```
 
     `pnpm --filter @eirs/worker dev` runs them on their schedule (00:30 and 01:30 Philippine time, clean-up hourly).
+11. Run `pnpm dev`: it starts the API (port 3000), the worker and the screens (port 5173). Open http://localhost:5173, open the invite link from step 9, set a password, then sign in and set up the authenticator. If another project's dev server already uses port 5173, stop it first: the screens must run on http://localhost:5173, the origin the API accepts.
 
 ## Local addresses
 
