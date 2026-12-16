@@ -16,6 +16,7 @@ import { TenantDb } from './common/tenant-db.js';
 import { AuditController } from './modules/audit/audit.controller.js';
 import { AuthController } from './modules/auth/auth.controller.js';
 import { AuthService } from './modules/auth/auth.service.js';
+import { PasskeysService } from './modules/auth/passkeys.service.js';
 import { ClientApiController } from './modules/client-api/client-api.controller.js';
 import { PosSalesService } from './modules/client-api/pos-sales.service.js';
 import { ApiClientsController } from './modules/integration/api-clients.controller.js';
@@ -86,6 +87,7 @@ export class AppModule {
         AuditService,
         TenantDb,
         AuthService,
+        PasskeysService,
         DraftsService,
         InvoiceService,
         DocumentsService,

@@ -4,7 +4,17 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { del, get, post, type SessionRow } from '../api';
-import { Button, Card, ErrorBox, Field, Notice, PageTitle, formatDateTime } from '../components/ui';
+import {
+  Button,
+  Card,
+  ErrorBox,
+  Field,
+  Notice,
+  PageTitle,
+  formatDateTime,
+  useStepUp,
+} from '../components/ui';
+import { addPasskey, passkeysSupported } from '../passkeys';
 import { useMe } from '../session';
 
 const PasswordForm = z
@@ -17,6 +27,99 @@ const PasswordForm = z
     message: 'The passwords do not match',
     path: ['confirm'],
   });
+
+interface PasskeyRow {
+  id: string;
+  name: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
+/** Passkeys as a second way to do the second step. The authenticator app stays. */
+function Passkeys() {
+  const qc = useQueryClient();
+  const list = useQuery({
+    queryKey: ['passkeys'],
+    queryFn: () => get<PasskeyRow[]>('/api/me/passkeys'),
+  });
+  const { withStepUp, stepUpDialog } = useStepUp();
+  const [name, setName] = useState('');
+  const [error, setError] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+  const change = (run: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    withStepUp(async () => {
+      await run();
+      await qc.invalidateQueries({ queryKey: ['passkeys'] });
+    })
+      .catch(setError)
+      .finally(() => setBusy(false));
+  };
+  return (
+    <Card>
+      <h2 className="mb-1 font-semibold">Passkeys</h2>
+      <p className="mb-3 text-sm text-slate-600">
+        A passkey (your computer’s screen lock, your phone or a security key) can be used instead of
+        the code. It only works on this site, so a copy of the sign-in page cannot steal it.
+      </p>
+      <ErrorBox error={list.error ?? error} />
+      {list.data?.length ? (
+        <ul className="mb-3 text-sm">
+          {list.data.map((k) => (
+            <li
+              key={k.id}
+              className="flex items-center justify-between gap-3 border-t border-slate-100 py-2"
+            >
+              <span>
+                <span className="font-medium">{k.name}</span>
+                <span className="text-slate-500">
+                  {' '}
+                  · added {formatDateTime(k.createdAt)} · last used {formatDateTime(k.lastUsedAt)}
+                </span>
+              </span>
+              <Button
+                variant="secondary"
+                disabled={busy}
+                onClick={() => change(() => del(`/api/me/passkeys/${k.id}`))}
+              >
+                Remove
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mb-3 text-sm text-slate-500">No passkeys yet.</p>
+      )}
+      {passkeysSupported() ? (
+        <form
+          className="flex max-w-sm items-end gap-2"
+          onSubmit={(ev) => {
+            ev.preventDefault();
+            change(async () => {
+              await addPasskey(name.trim());
+              setName('');
+            });
+          }}
+        >
+          <Field
+            label="Name for the new passkey"
+            value={name}
+            maxLength={60}
+            onChange={(e) => setName(e.target.value)}
+            required
+          />
+          <Button type="submit" disabled={busy || !name.trim()}>
+            Add passkey
+          </Button>
+        </form>
+      ) : (
+        <p className="text-sm text-slate-500">This browser or address cannot use passkeys.</p>
+      )}
+      {stepUpDialog}
+    </Card>
+  );
+}
 
 export function MePage() {
   const me = useMe();
@@ -101,6 +204,8 @@ export function MePage() {
             </Button>
           </form>
         </Card>
+
+        <Passkeys />
 
         <Card>
           <h2 className="mb-3 font-semibold">Where you are signed in</h2>

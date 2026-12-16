@@ -8,7 +8,9 @@ import {
   type ReactNode,
   type SelectHTMLAttributes,
 } from 'react';
-import { ApiError, errorText, post } from '../api';
+import { useQuery } from '@tanstack/react-query';
+import { ApiError, errorText, get, post } from '../api';
+import { passkeysSupported, stepUpWithPasskey } from '../passkeys';
 
 /** Dates and times are shown in Asia/Manila (api-and-screens §5). */
 const manila = new Intl.DateTimeFormat('en-PH', {
@@ -335,22 +337,31 @@ function StepUpDialog({
   const [code, setCode] = useState('');
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
+  const passkeys = useQuery({
+    queryKey: ['passkeys'],
+    queryFn: () => get<unknown[]>('/api/me/passkeys'),
+    enabled: open,
+  });
+  const offered = passkeysSupported() && (passkeys.data?.length ?? 0) > 0;
+  const confirm = (check: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    check()
+      .then(async () => {
+        setPassword('');
+        setCode('');
+        await onDone();
+      })
+      .catch(setError)
+      .finally(() => setBusy(false));
+  };
   return (
     <Dialog open={open} title="Confirm it is you" onClose={onCancel}>
       <form
         className="flex flex-col gap-3"
         onSubmit={(ev) => {
           ev.preventDefault();
-          setBusy(true);
-          setError(null);
-          post('/api/auth/step-up', { password, code })
-            .then(async () => {
-              setPassword('');
-              setCode('');
-              await onDone();
-            })
-            .catch(setError)
-            .finally(() => setBusy(false));
+          confirm(() => post('/api/auth/step-up', { password, code }));
         }}
       >
         <p className="text-sm">
@@ -379,6 +390,15 @@ function StepUpDialog({
           <Button variant="secondary" onClick={onCancel} disabled={busy}>
             Cancel
           </Button>
+          {offered && (
+            <Button
+              variant="secondary"
+              disabled={busy || !password}
+              onClick={() => confirm(() => stepUpWithPasskey(password))}
+            >
+              Use a passkey instead of the code
+            </Button>
+          )}
           <Button type="submit" disabled={busy}>
             Confirm
           </Button>

@@ -16,7 +16,9 @@ import {
   totpUri,
 } from './mfa.js';
 import { checkPasswordRules, dummyHash, hashPassword, verifyPassword } from './passwords.js';
+import { PasskeysService } from './passkeys.service.js';
 import { SessionsService } from './sessions.service.js';
+import type { AuthenticationResponseJSON } from '@simplewebauthn/server';
 
 export interface IssuedSession {
   cookie: string;
@@ -38,6 +40,7 @@ export class AuthService {
     @Inject(MAILER) private readonly mail: Mailer,
     @Inject(SessionsService) private readonly sessions: SessionsService,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(PasskeysService) private readonly passkeys: PasskeysService,
   ) {}
 
   private meta() {
@@ -54,7 +57,7 @@ export class AuthService {
   async login(
     emailRaw: string,
     password: string,
-  ): Promise<IssuedSession & { mfaEnrolRequired: boolean }> {
+  ): Promise<IssuedSession & { mfaEnrolRequired: boolean; passkey: boolean }> {
     const email = emailRaw.trim().toLowerCase();
     const user = await this.db.user.findUnique({ where: { email } });
     const now = Date.now();
@@ -117,7 +120,13 @@ export class AuthService {
       ...this.meta(),
     });
     await this.auditPlatform('auth.password_ok', user.id, null);
-    return { cookie, csrfToken: this.csrf(row.csrfSecret), mfaEnrolRequired: !user.mfaEnabledAt };
+    const passkey = (await this.db.webauthnCredential.count({ where: { userId: user.id } })) > 0;
+    return {
+      cookie,
+      csrfToken: this.csrf(row.csrfSecret),
+      mfaEnrolRequired: !user.mfaEnabledAt,
+      passkey,
+    };
   }
 
   // ───────── two-step ─────────
@@ -228,6 +237,19 @@ export class AuthService {
     return this.passMfa();
   }
 
+  /** Second step at sign-in with a passkey instead of a code. */
+  async verifyPasskey(response: AuthenticationResponseJSON): Promise<IssuedSession> {
+    const a = auth();
+    const user = await this.db.user.findUniqueOrThrow({ where: { id: a.user.id } });
+    if (!user.mfaEnabledAt)
+      throw new AppError('AUTH_MFA_REQUIRED', undefined, 'Set up two-step verification first.');
+    if (!(await this.passkeys.verify(response, 'login'))) {
+      await this.auditPlatform('auth.mfa_failed', user.id, { passkey: true });
+      throw new AppError('AUTH_MFA_INVALID', undefined, 'The passkey was not accepted. Try again.');
+    }
+    return this.passMfa();
+  }
+
   private async passMfa(): Promise<IssuedSession> {
     const a = auth();
     const row = await this.db.session.findUniqueOrThrow({ where: { idHash: a.sessionHash } });
@@ -277,6 +299,19 @@ export class AuthService {
     await this.db.user.update({ where: { id: user.id }, data: { mfaLastStep: step } });
     await this.sessions.markStepUp(a.sessionHash);
     await this.auditPlatform('auth.step_up', user.id, null);
+  }
+
+  /** Step-up with the password and a passkey. */
+  async stepUpWithPasskey(password: string, response: AuthenticationResponseJSON): Promise<void> {
+    const a = auth();
+    const user = await this.db.user.findUniqueOrThrow({ where: { id: a.user.id } });
+    const okPw = user.passwordHash ? await verifyPassword(user.passwordHash, password) : false;
+    if (!(okPw && (await this.passkeys.verify(response, 'step_up')))) {
+      await this.auditPlatform('auth.step_up_failed', user.id, { passkey: true });
+      throw new AppError('AUTH_INVALID');
+    }
+    await this.sessions.markStepUp(a.sessionHash);
+    await this.auditPlatform('auth.step_up', user.id, { passkey: true });
   }
 
   async logout(): Promise<void> {

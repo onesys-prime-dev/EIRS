@@ -293,6 +293,7 @@ export class UsersController {
         data: { mfaSecret: null, mfaEnabledAt: null, mfaLastStep: null },
       });
       await tx.mfaRecoveryCode.deleteMany({ where: { userId: p.id } });
+      await tx.webauthnCredential.deleteMany({ where: { userId: p.id } });
       await tx.session.updateMany({
         where: { userId: p.id, revokedAt: null },
         data: { revokedAt: new Date() },

@@ -11,6 +11,7 @@ import { setSessionCookie } from '../../common/cookies.js';
 import { SessionOnly } from '../../common/decorators.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { AuthService } from '../auth/auth.service.js';
+import { PasskeysService, RegistrationBody } from '../auth/passkeys.service.js';
 import { SessionsService } from '../auth/sessions.service.js';
 
 const SwitchBody = z.object({ companyId: z.uuid() }).strict();
@@ -20,6 +21,10 @@ const PasswordBody = z
     newPassword: z.string().min(1).max(1024),
   })
   .strict();
+const PasskeyBody = z
+  .object({ name: z.string().trim().min(1).max(60), response: RegistrationBody })
+  .strict();
+const PasskeyParam = z.object({ id: z.uuid() }).strict();
 const SessionParam = z.object({ id: z.string().regex(/^[0-9a-f]{64}$/) }).strict();
 
 @Controller('api/me')
@@ -31,7 +36,45 @@ export class MeController {
     @Inject(AccessService) private readonly access: AccessService,
     @Inject(AuthService) private readonly authService: AuthService,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(PasskeysService) private readonly passkeys: PasskeysService,
   ) {}
+
+  /** Changing how you sign in needs a recent step-up (SEC-AU-3). */
+  private requireStepUp(): void {
+    if (Date.now() - (auth().stepUpAt?.getTime() ?? 0) > this.cfg.stepUpMs) {
+      throw new AppError('AUTH_STEP_UP_REQUIRED');
+    }
+  }
+
+  @Get('passkeys')
+  @SessionOnly()
+  listPasskeys() {
+    return this.passkeys.list();
+  }
+
+  @Post('passkeys/options')
+  @SessionOnly()
+  @HttpCode(200)
+  async passkeyOptions() {
+    this.requireStepUp();
+    return this.passkeys.registrationOptions();
+  }
+
+  @Post('passkeys')
+  @SessionOnly()
+  @HttpCode(204)
+  async addPasskey(@Body(new ZodPipe(PasskeyBody)) b: z.infer<typeof PasskeyBody>) {
+    this.requireStepUp();
+    await this.passkeys.register(b.response, b.name);
+  }
+
+  @Delete('passkeys/:id')
+  @SessionOnly()
+  @HttpCode(204)
+  async removePasskey(@Param(new ZodPipe(PasskeyParam)) p: z.infer<typeof PasskeyParam>) {
+    this.requireStepUp();
+    await this.passkeys.remove(p.id);
+  }
 
   @Get()
   @SessionOnly()

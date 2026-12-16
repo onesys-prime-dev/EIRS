@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { post } from '../api';
 import { VersionLine } from '../components/Layout';
 import { Button, Card, ErrorBox, Field, Notice } from '../components/ui';
+import { passkeysSupported, signInWithPasskey } from '../passkeys';
 import { useMe, useResetCache } from '../session';
 
 const PASSWORD_HINT =
@@ -51,9 +52,14 @@ export function LoginPage() {
         onSubmit={f.handleSubmit(async (v) => {
           setError(null);
           try {
-            const r = await post<{ mfaEnrolRequired: boolean }>('/api/auth/login', v);
+            const r = await post<{ mfaEnrolRequired: boolean; passkey: boolean }>(
+              '/api/auth/login',
+              v,
+            );
             reset();
-            await navigate(r.mfaEnrolRequired ? '/welcome' : '/login/mfa');
+            await navigate(r.mfaEnrolRequired ? '/welcome' : '/login/mfa', {
+              state: { passkey: r.passkey },
+            });
           } catch (e) {
             setError(e);
           }
@@ -94,8 +100,29 @@ export function MfaPage() {
   const [value, setValue] = useState('');
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
+  const offered = (useLocation().state as { passkey?: boolean } | null)?.passkey === true;
   return (
     <AuthFrame title="Two-step verification">
+      {offered && passkeysSupported() && (
+        <Button
+          variant="secondary"
+          className="mb-3 w-full"
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            setError(null);
+            signInWithPasskey()
+              .then(() => {
+                reset();
+                return navigate('/');
+              })
+              .catch(setError)
+              .finally(() => setBusy(false));
+          }}
+        >
+          Use a passkey
+        </Button>
+      )}
       <form
         className="flex flex-col gap-3"
         onSubmit={(ev) => {

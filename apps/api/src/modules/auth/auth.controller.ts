@@ -8,6 +8,7 @@ import { PartialSession, Public, SessionOnly } from '../../common/decorators.js'
 import { RateLimiter } from '../../common/rate-limit.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { AuthService } from './auth.service.js';
+import { AssertionBody, PasskeysService } from './passkeys.service.js';
 
 const Email = z.string().trim().toLowerCase().email().max(254);
 const Password = z.string().min(1).max(1024);
@@ -22,6 +23,8 @@ const MfaBody = z
   });
 const ConfirmBody = z.object({ code: Code }).strict();
 const StepUpBody = z.object({ password: Password, code: Code }).strict();
+const StepUpPasskeyBody = z.object({ password: Password, response: AssertionBody }).strict();
+const PasskeyBody = z.object({ response: AssertionBody }).strict();
 const ForgotBody = z.object({ email: Email }).strict();
 const ResetBody = z.object({ token: z.string().min(20).max(100), password: Password }).strict();
 const InviteBody = z
@@ -41,6 +44,7 @@ export class AuthController {
   constructor(
     @Inject(AuthService) private readonly auth: AuthService,
     @Inject(CONFIG) private readonly cfg: AppConfig,
+    @Inject(PasskeysService) private readonly passkeys: PasskeysService,
   ) {
     this.loginPerIp = new RateLimiter(cfg.loginPerIpPerMinute, 60_000);
     this.mfaPerUser = new RateLimiter(cfg.mfaPerUserPer5Min, 5 * 60_000);
@@ -56,7 +60,12 @@ export class AuthController {
     this.loginPerIp.hit(`login:${ctx().ip ?? '?'}`);
     const s = await this.auth.login(b.email, b.password);
     setSessionCookie(res, s.cookie, this.cfg.sessionAbsoluteMs);
-    return { mfaRequired: true, mfaEnrolRequired: s.mfaEnrolRequired, csrfToken: s.csrfToken };
+    return {
+      mfaRequired: true,
+      mfaEnrolRequired: s.mfaEnrolRequired,
+      passkey: s.passkey,
+      csrfToken: s.csrfToken,
+    };
   }
 
   @Post('mfa/enrol')
@@ -91,6 +100,43 @@ export class AuthController {
     const s = await this.auth.verifyMfa(b);
     setSessionCookie(res, s.cookie, this.cfg.sessionAbsoluteMs);
     return { csrfToken: s.csrfToken };
+  }
+
+  @Post('passkey/options')
+  @PartialSession()
+  @HttpCode(200)
+  async passkeyOptions() {
+    this.mfaPerUser.hit(`pkopt:${auth().user.id}`);
+    return this.passkeys.assertionOptions('login');
+  }
+
+  @Post('passkey')
+  @PartialSession()
+  @HttpCode(200)
+  async passkey(
+    @Body(new ZodPipe(PasskeyBody)) b: z.infer<typeof PasskeyBody>,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    this.mfaPerUser.hit(`mfa:${auth().user.id}`);
+    const s = await this.auth.verifyPasskey(b.response);
+    setSessionCookie(res, s.cookie, this.cfg.sessionAbsoluteMs);
+    return { csrfToken: s.csrfToken };
+  }
+
+  @Post('step-up/passkey/options')
+  @SessionOnly()
+  @HttpCode(200)
+  async stepUpPasskeyOptions() {
+    this.mfaPerUser.hit(`pkopt:${auth().user.id}`);
+    return this.passkeys.assertionOptions('step_up');
+  }
+
+  @Post('step-up/passkey')
+  @SessionOnly()
+  @HttpCode(204)
+  async stepUpPasskey(@Body(new ZodPipe(StepUpPasskeyBody)) b: z.infer<typeof StepUpPasskeyBody>) {
+    this.mfaPerUser.hit(`stepup:${auth().user.id}`);
+    await this.auth.stepUpWithPasskey(b.password, b.response);
   }
 
   @Post('step-up')

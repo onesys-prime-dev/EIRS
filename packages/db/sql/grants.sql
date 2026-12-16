@@ -15,6 +15,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON {{db}}.user_tokens TO {{app}};
 -- Recovery codes: marked used, or replaced as a set when the user makes new ones.
 GRANT SELECT, INSERT, DELETE ON {{db}}.mfa_recovery_codes TO {{app}};
 GRANT UPDATE (used_at) ON {{db}}.mfa_recovery_codes TO {{app}};
+-- Passkeys: added and removed by their owner; only the use counter and time change.
+GRANT SELECT, INSERT, DELETE ON {{db}}.webauthn_credentials TO {{app}};
+GRANT UPDATE (sign_count, last_used_at) ON {{db}}.webauthn_credentials TO {{app}};
 
 -- Number series: only the counter and status change after set-up (triggers check the rest).
 GRANT SELECT, INSERT ON {{db}}.document_series TO {{app}};

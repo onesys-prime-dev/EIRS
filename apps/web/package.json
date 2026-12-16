@@ -12,6 +12,7 @@
   "dependencies": {
     "@eirs/shared": "workspace:*",
     "@hookform/resolvers": "7.0.12",
+    "@simplewebauthn/browser": "14.2.0",
     "@tanstack/react-query": "5.108.7",
     "qrcode": "1.5.4",
     "react": "19.3.1",

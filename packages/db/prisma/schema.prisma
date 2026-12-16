@@ -191,10 +191,11 @@ model User {
   updatedAt         DateTime   @default(now()) @updatedAt @map("updated_at") @db.DateTime(3)
   updatedBy         String?    @map("updated_by") @db.Char(36)
 
-  platformRole  Role?             @relation(fields: [platformRoleId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  platformRole  Role?                @relation(fields: [platformRoleId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   memberships   UserMembership[]
   sessions      Session[]
   recoveryCodes MfaRecoveryCode[]
+  passkeys      WebauthnCredential[]
   tokens        UserToken[]
 
   @@map("users")
@@ -267,24 +268,48 @@ model UserMembership {
 }
 
 model Session {
-  idHash          Bytes     @id @map("id_hash") @db.Binary(32)
-  userId          String    @map("user_id") @db.Char(36)
-  activeCompanyId String?   @map("active_company_id") @db.Char(36)
-  mfaPassed       Boolean   @default(false) @map("mfa_passed")
-  csrfSecret      Bytes     @map("csrf_secret") @db.Binary(32)
-  stepUpAt        DateTime? @map("step_up_at") @db.DateTime(3)
-  createdAt       DateTime  @default(now()) @map("created_at") @db.DateTime(3)
-  lastSeenAt      DateTime  @map("last_seen_at") @db.DateTime(3)
-  expiresAt       DateTime  @map("expires_at") @db.DateTime(3)
-  revokedAt       DateTime? @map("revoked_at") @db.DateTime(3)
-  ip              String?   @db.VarChar(45)
-  userAgent       String?   @map("user_agent") @db.VarChar(255)
+  idHash            Bytes     @id @map("id_hash") @db.Binary(32)
+  userId            String    @map("user_id") @db.Char(36)
+  activeCompanyId   String?   @map("active_company_id") @db.Char(36)
+  mfaPassed         Boolean   @default(false) @map("mfa_passed")
+  csrfSecret        Bytes     @map("csrf_secret") @db.Binary(32)
+  stepUpAt          DateTime? @map("step_up_at") @db.DateTime(3)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+  lastSeenAt        DateTime  @map("last_seen_at") @db.DateTime(3)
+  expiresAt         DateTime  @map("expires_at") @db.DateTime(3)
+  revokedAt         DateTime? @map("revoked_at") @db.DateTime(3)
+  ip                String?   @db.VarChar(45)
+  userAgent         String?   @map("user_agent") @db.VarChar(255)
+  /// The one passkey challenge waiting for an answer: single use, short-lived.
+  webauthnChallenge Bytes?    @map("webauthn_challenge") @db.VarBinary(64)
+  webauthnPurpose   String?   @map("webauthn_purpose") @db.VarChar(10)
+  webauthnAt        DateTime? @map("webauthn_at") @db.DateTime(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([userId])
   @@index([expiresAt])
   @@map("sessions")
+}
+
+/// A passkey offered as the second step (SEC-AU-3). Holds a public key, so nothing here is secret.
+model WebauthnCredential {
+  id               String    @id @db.Char(36)
+  userId           String    @map("user_id") @db.Char(36)
+  /// SHA-256 of the credential ID, which can be too long to index.
+  credentialIdHash Bytes     @unique @map("credential_id_hash") @db.Binary(32)
+  credentialId     Bytes     @map("credential_id") @db.VarBinary(1023)
+  publicKey        Bytes     @map("public_key") @db.VarBinary(1024)
+  signCount        BigInt    @default(0) @map("sign_count")
+  transports       String?   @db.VarChar(100)
+  name             String    @db.VarChar(60)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+  lastUsedAt       DateTime? @map("last_used_at") @db.DateTime(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([userId])
+  @@map("webauthn_credentials")
 }
 
 model MfaRecoveryCode {
