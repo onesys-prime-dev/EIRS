@@ -118,7 +118,7 @@ The full model is in `docs/threat-models/system.md` (task S0.13), updated each s
 | CR-2 | Sensitive fields encrypted | AES-256-GCM (Node `crypto`); random 96-bit nonce per value; additional authenticated data = company ID, table, column, row ID (a value copied to another row will not decrypt); stored with a key version. Fields: customer TINs, discount-claim ID numbers and names, TOTP secrets, webhook secrets, BIR keys and credentials, SMTP passwords | Raw dump test | ASVS V11, V14; ISO 8.24 |
 | CR-3 | Searching encrypted fields | Blind index: HMAC-SHA256 with its own key over the normalized value (TIN digits only) | Test | ASVS V11 |
 | CR-4 | Hashes and randomness | SHA-256 for fingerprints and the audit chain; `crypto.randomBytes` or `randomUUID` only, never `Math.random` for anything secret | Lint | ASVS V11 |
-| CR-5 | No home-made crypto | Only Node `crypto`, `jose` (JWS for BIR) and the Argon2 package. **Recorded exception:** BIR's EIS prescribes AES-256-CBC with PKCS5 padding and an IV taken from the session key (API guide v2.3). It is used only inside `packages/bir-adapter`, only for BIR traffic, and replaced as soon as BIR changes its scheme | Review; `dependencies.md` | ASVS V11 |
+| CR-5 | No home-made crypto | Only Node `crypto`, `jose` (JWS for BIR) and the Argon2 package. **Recorded exception:** BIR's EIS prescribes AES-256-CBC with PKCS5 padding and an IV taken from the session key (API guide v2.3). It is used only inside `packages/bir-adapter` and its test double `apps/fake-bir`, only for BIR traffic, and replaced as soon as BIR changes its scheme | Review; `dependencies.md` | ASVS V11 |
 
 ### 3.7 Keys and secrets (KM)
 
