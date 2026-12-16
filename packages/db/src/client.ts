@@ -8,6 +8,8 @@ export interface CreateClientOptions {
   /** Schema name; defaults to DB_NAME. */
   database?: string;
   connectionLimit?: number;
+  /** How long a query waits for a free connection, in milliseconds. */
+  acquireTimeout?: number;
 }
 
 /**
@@ -20,6 +22,9 @@ export function createPrismaClient(opts: CreateClientOptions = {}): PrismaClient
   const adapter = new PrismaMariaDb({
     ...driverOptions(t),
     connectionLimit: opts.connectionLimit ?? 10,
+    // The driver's own default (10 s) would cut off a sale that is still waiting its turn:
+    // keep this at least as long as the issue transaction's maxWait.
+    acquireTimeout: opts.acquireTimeout ?? 30_000,
   });
   return new PrismaClient({
     adapter,

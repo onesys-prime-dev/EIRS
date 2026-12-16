@@ -433,6 +433,8 @@ describe('numbering under load (Gate 3)', () => {
       role: 'app',
       database: process.env.DB_TEST_NAME,
       connectionLimit: 20,
+      // All 1,000 queue for these 20 connections; a slow machine must not fail the test.
+      acquireTimeout: 600_000,
     });
     const service = new InvoiceService(new AuditService(), cfg);
     service.txOptions = { isolationLevel: 'ReadCommitted', maxWait: 600_000, timeout: 60_000 };
