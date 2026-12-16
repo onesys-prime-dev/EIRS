@@ -73,7 +73,7 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     loginPerIpPerMinute: 20,
     mfaPerUserPer5Min: 10,
     inviteTtlMs: 72 * 3600_000,
-    resetTtlMs: 3600_000,
+    resetTtlMs: 30 * 60_000,
     smtp: {
       host: process.env.SMTP_HOST ?? '127.0.0.1',
       port: Number(process.env.SMTP_PORT ?? 1025),

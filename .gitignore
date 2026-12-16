@@ -18,3 +18,6 @@ tmp/
 # Raw research notes (summarised in docs/research/)
 research_notes/
 packages/db/src/generated/
+
+# Worker output on developer PCs (audit anchors)
+var/

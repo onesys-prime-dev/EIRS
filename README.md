@@ -42,7 +42,7 @@ Local development on Windows with Laragon. Made-up data only: production data is
    pnpm db:admin setup    # schemas eirs_dev, eirs_test, eirs_shadow; users eirs_migrator and eirs_app
    pnpm db:migrate        # runs migrations as eirs_migrator, on eirs_dev and eirs_test
    pnpm db:admin grants   # gives eirs_app only the rights in packages/db/sql/grants.sql
-   pnpm db:seed           # roles, permissions and the platform audit chain (DB_TARGET=test for eirs_test)
+   pnpm db:seed           # roles, permissions and the platform audit chain, on eirs_dev and eirs_test
    ```
 
    | User | Used by | Rights |
@@ -61,6 +61,16 @@ Local development on Windows with Laragon. Made-up data only: production data is
    ```
 
    Use made-up data only on a developer PC. The script prints the link and sends no email.
+
+10. Make the development audit anchor key (Ed25519, written to `keys/`, which git ignores) and try the worker jobs:
+
+    ```sh
+    pnpm --filter @eirs/worker keygen
+    pnpm --filter @eirs/worker job audit-anchor   # signs each chain head into var/anchors/
+    pnpm --filter @eirs/worker job audit-verify   # recomputes every chain; exit code 1 on a problem
+    ```
+
+    `pnpm --filter @eirs/worker dev` runs them on their schedule (00:30 and 01:30 Philippine time, clean-up hourly).
 
 ## Local addresses
 

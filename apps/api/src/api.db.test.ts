@@ -11,13 +11,14 @@ import { generate } from 'otplib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { KeyRing } from '@eirs/crypto';
 import { createPrismaClient, ensureChainHead, loadEnv, type PrismaClient } from '@eirs/db';
-import { uuidv7 } from '@eirs/shared';
+import { ROLES, uuidv7, type Permission } from '@eirs/shared';
 import { createApp } from './app.js';
 import { loadConfig, type AppConfig } from './config.js';
 import { SESSION_COOKIE } from './common/cookies.js';
 import { MemoryMailer } from './common/mailer.js';
 import { newTotpSecret, sealSecret } from './modules/auth/mfa.js';
 import { hashPassword } from './modules/auth/passwords.js';
+import { listRoutes } from './testing/routes.js';
 
 loadEnv();
 const PASSWORD = 'correct horse battery staple 42';
@@ -526,4 +527,56 @@ describe('audit chain', () => {
     expect(r.body).toMatchObject({ ok: true });
     expect(Number(r.body.checked)).toBeGreaterThan(0);
   });
+});
+
+/**
+ * Route × role (Step 1 test, SEC-AZ-1): every permission route is called by every company role,
+ * and the guard's answer must match the matrix in packages/shared. Requests carry a body the
+ * validators refuse and IDs that do not exist, so allowed calls stop at validation or "not
+ * found" and change nothing.
+ */
+describe('route × role matrix', () => {
+  const routes = listRoutes().filter((r) => r.access?.kind === 'permission');
+  const companyRoles = ROLES.filter((r) => r.scope === 'company');
+  const clients = new Map<string, Client>();
+
+  beforeAll(async () => {
+    for (const role of companyRoles) {
+      const u = await makeUser(`matrix-${role.code}`, [{ companyId: A.id, role: role.code }]);
+      clients.set(role.code, await signIn(u, A.id));
+    }
+  });
+
+  it('covers every company role and permission route', () => {
+    expect(companyRoles.map((r) => r.code).sort()).toEqual([
+      'accountant',
+      'auditor',
+      'client_admin',
+      'encoder',
+    ]);
+    expect(routes.length).toBeGreaterThan(10);
+  });
+
+  for (const role of ['client_admin', 'encoder', 'accountant', 'auditor']) {
+    it(`${role}: allowed exactly where the matrix says`, async () => {
+      const def = companyRoles.find((r) => r.code === role)!;
+      const allowed = new Set<Permission>(def.permissions);
+      const c = clients.get(role)!;
+      const wrong: string[] = [];
+      for (const r of routes) {
+        if (r.access?.kind !== 'permission') continue;
+        const path = r.path.replace(/:[a-zA-Z]+/g, uuidv7());
+        const res = await c.req(r.method, path, r.method === 'GET' ? undefined : { __probe: true });
+        const denied =
+          res.status === 403 &&
+          (res.body.error as { code?: string } | undefined)?.code === 'PERMISSION_DENIED';
+        const should = allowed.has(r.access.permission);
+        if (denied === should)
+          wrong.push(
+            `${r.method} ${r.path} → ${res.status} (expected ${should ? 'allowed' : 'denied'})`,
+          );
+      }
+      expect(wrong).toEqual([]);
+    });
+  }
 });

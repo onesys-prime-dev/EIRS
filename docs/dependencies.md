@@ -17,7 +17,7 @@ Every package added to the project is listed here with its purpose and who appro
 | `otplib` | 13.6.0 | api | TOTP two-step codes (RFC 6238) with replay protection by time step (SEC-AU-3) | Proposed (Step 1) |
 | `helmet` | 9.0.0 | api | Security headers: strict CSP, HSTS, no sniffing (SEC-WEB-1) | Proposed (Step 1) |
 | `nodemailer` | 10.6.5 | api | Sends account emails (invite, reset, lockout) through SMTP; Mailpit on developer PCs | Proposed (Step 1) |
-| `pino` | 10.4.0 | api | JSON logs with redaction of secrets and personal data (SEC-LG-1) | Proposed (Step 1) |
+| `pino` | 10.4.0 | api, worker | JSON logs with redaction of secrets and personal data (SEC-LG-1) | Proposed (Step 1) |
 
 ## Development and build
 

@@ -9,6 +9,7 @@
 | [security-baseline.md](security-baseline.md) | Security controls (SEC-xx), standards, settings, checks |
 | [architecture.md](architecture.md) | Architecture, trust boundaries, data flow and data lineage diagrams (Annex A 14.1, 14.2) |
 | [threat-models/system.md](threat-models/system.md) | Threat model for the whole system (STRIDE), with control status |
+| [threat-models/step-1.md](threat-models/step-1.md) | Threat model for Step 1: sign-in, sessions, permissions, company separation, audit anchors |
 | [decisions/](decisions/README.md) | Decision records D-01 to D-15 |
 | [dependencies.md](dependencies.md) | Approved packages (Annex A item 15.3) and recorded exceptions |
 | [research/compliance-verification-2026-12-16.md](research/compliance-verification-2026-12-16.md) | Research findings behind the plan: BIR EIS files, RMC 110-2026, RMC 98-2026, EO 119, discounts, NPC, versions |

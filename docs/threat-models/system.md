@@ -24,9 +24,9 @@ Version 1, 16 December 2026. Review at every step gate; each step adds a threat 
 
 | # | Threat | Where | Controls | Status |
 |---|---|---|---|---|
-| S-1 | Credential stuffing or password guessing | TB-1, login | Argon2id (AU-1), breached-password list (AU-2), lockout and per-IP limits (AU-4), 2-step for all (AU-3) | P (Step 1) |
-| S-2 | Stolen session cookie | TB-1 | `__Host-` cookie, HttpOnly, Secure, SameSite=Strict; server-side sessions, 15 min idle / 8 h absolute; new ID at login (AU-5) | P (Step 1) |
-| S-3 | Forged request from another site | TB-1 | SameSite=Strict + CSRF header + Origin check (AU-6) | P (Step 1) |
+| S-1 | Credential stuffing or password guessing | TB-1, login | Argon2id (AU-1), breached-password list (AU-2), lockout and per-IP limits (AU-4), 2-step for all (AU-3) | B (Step 1; `api.db.test.ts`) |
+| S-2 | Stolen session cookie | TB-1 | `__Host-` cookie, HttpOnly, Secure, SameSite=Strict; server-side sessions, 15 min idle / 8 h absolute; new ID at login (AU-5) | B (Step 1; idle time-out and rotation tested) |
+| S-3 | Forged request from another site | TB-1 | SameSite=Strict + CSRF header + Origin check (AU-6) | B (Step 1; tested) |
 | S-4 | Stolen or guessed API key | TB-1, /v1 | 32-byte secret, stored as HMAC with pepper, constant-time compare, IP allowlist, 90-day life (API-1, API-2) | B (hashing, `packages/crypto`); P (Step 7) |
 | S-5 | Fake BIR server or man-in-the-middle on BIR traffic | TB-3 → TB-5 | TLS with certificate checks never off (CR-1, lint ban planned), outbound allowlist (INF-6) | P (Step 6) |
 | S-6 | Forged BIR callback | TB-5 → TB-3 | Verify BIR's callback signature (scheme to confirm from BIR's guide, S0.10); treat the callback only as a hint and confirm by inquiry | P (Step 6) |
@@ -38,7 +38,7 @@ Version 1, 16 December 2026. Review at every step gate; each step adds a threat 
 |---|---|---|---|---|
 | T-1 | Changing or deleting an issued invoice, memo or claim | TB-3 → TB-4 | Insert-only tables; `eirs_app` has no UPDATE except status columns and no DELETE; triggers stop even the schema owner; content hash re-checked before PDF, export and BIR (IN-4, DB-2, DB-3) | B for series and audit tables (tests in `packages/db`); P for invoice tables (Step 3) |
 | T-2 | Skipping or reusing serial numbers | TB-3 → TB-4 | Series row locked `FOR UPDATE` inside the issue transaction; trigger refuses the counter going down or the format changing after first use; one active series per branch and type (unique key) | B (database rules and tests); P (issue transaction, Step 3) |
-| T-3 | Editing or deleting audit records | TB-4 | Insert-only grants and triggers; per-company hash chain; daily signed anchors stored off-server (AL-2, AL-3) | B (grants, triggers, chain-head trigger); P (chain and anchors, Step 1) |
+| T-3 | Editing or deleting audit records | TB-4 | Insert-only grants and triggers; per-company hash chain; daily signed anchors stored off-server (AL-2, AL-3) | B (grants, triggers, chain, `audit-anchor` and `audit-verify` jobs; tested). P: copy of anchors to write-once storage (Step 9) and the client's backup location (Step 8) |
 | T-4 | Changing totals in transit from POS | TB-1, /v1 | Server recomputes totals with the tax engine; sent totals must match (`TOTALS_MISMATCH`) | P (Step 3, 7) |
 | T-5 | Replayed POS request issuing twice | TB-1, /v1 | `pos_reference` unique per company; same body returns the same invoice, a different body gets 409 (API-3) | P (Step 7) |
 | T-6 | Discount abuse by a cashier | App | Discount rules from approved tables; claim details required; special-category reports for review; audit of every claim | P (Step 2, 3, 5) |
@@ -50,7 +50,7 @@ Version 1, 16 December 2026. Review at every step gate; each step adds a threat 
 
 | # | Threat | Controls | Status |
 |---|---|---|---|
-| R-1 | A user denies issuing, cancelling or changing something | Audit row in the same transaction as the change, with actor, role, IP, request ID, before/after (AL-1) | P (Step 1) |
+| R-1 | A user denies issuing, cancelling or changing something | Audit row in the same transaction as the change, with actor, role, IP, request ID, before/after (AL-1) | B for sign-in, company, branches, series, users (Step 1); each later step adds its actions |
 | R-2 | Staff deny looking at client data | Support grants with ticket, reason, second approver, 4-hour limit; every action audited with the grant ID (AZ-4) | P (Step 9) |
 | R-3 | Dispute over what was sent to BIR | `transmissions` keeps payload hash, result code, BIR reference per attempt | P (Step 6) |
 
@@ -58,9 +58,9 @@ Version 1, 16 December 2026. Review at every step gate; each step adds a threat 
 
 | # | Threat | Where | Controls | Status |
 |---|---|---|---|---|
-| I-1 | One client reads another's data by changing IDs | App, TB-3 → TB-4 | Company resolved from the session or API key only; Prisma extension adds `company_id` to every query and throws without it; composite foreign keys stop cross-company branch references; tests with two companies on every endpoint (AZ-3) | B (composite keys, test); P (extension and endpoint tests, Step 1) |
+| I-1 | One client reads another's data by changing IDs | App, TB-3 → TB-4 | Company resolved from the session or API key only; Prisma extension adds `company_id` to every query and throws without it; composite foreign keys stop cross-company branch references; tests with two companies on every endpoint (AZ-3) | B (composite keys, extension, two-company tests on every Step 1 endpoint); each later step adds its endpoints to the tests |
 | I-2 | Database dump or backup leak exposes personal data | TB-4, TB-8 | Field encryption for TINs and claim details (CR-2); encrypted backups (BK-2); keys outside the database (KM-1) | B (crypto); P (wiring, Step 2–3; backups, Step 8) |
-| I-3 | Secrets in Git, logs or error messages | All | `.env` and `keys/` ignored, gitleaks and push protection (KM-1); log redaction (LG-1); generic errors with a request ID (WEB-3) | B (ignore rules, gitleaks in CI); P (logging, Step 1) |
+| I-3 | Secrets in Git, logs or error messages | All | `.env` and `keys/` ignored, gitleaks and push protection (KM-1); log redaction (LG-1); generic errors with a request ID (WEB-3) | B (ignore rules, gitleaks in CI, log redaction, generic errors) |
 | I-4 | Server-side request forgery through webhooks | TB-3 → TB-5 | Address checks against private ranges at send time, no redirects (API-7) | P (Step 7) |
 | I-5 | Spreadsheet formula injection in exports | Client PC | Cells starting with `= + - @` are prefixed (IN-3) | P (Step 5) |
 | I-6 | BIR keys leaked from a developer PC | Developer PC | Real BIR and client keys never on developer PCs; `.env` points at the fake BIR (README rules, KM-3) | B (rule, fake BIR) |
@@ -79,10 +79,10 @@ Version 1, 16 December 2026. Review at every step gate; each step adds a threat 
 
 | # | Threat | Controls | Status |
 |---|---|---|---|
-| E-1 | A route without a permission check | Deny-by-default guard; test fails on any route without a permission or public marker (AZ-1) | P (Step 1) |
-| E-2 | Cashier acts outside their branch | Branch-scoped permissions from the matrix (AZ-2) | B (matrix in `packages/shared`); P (guard, Step 1) |
+| E-1 | A route without a permission check | Deny-by-default guard; test fails on any route without a permission or public marker (AZ-1) | B (Step 1; `routes.test.ts`, route × role test) |
+| E-2 | Cashier acts outside their branch | Branch-scoped permissions from the matrix (AZ-2) | B (matrix; the guard records the branch limit); P (applied to invoice queries, Step 3) |
 | E-3 | App user changes the schema or grants | `eirs_app` has no DDL and cannot grant; migrator cannot grant; tested (DB-2) | B |
-| E-4 | Sensitive action with a stolen but idle session | Step-up (password + code) for BIR keys, API keys, webhooks, full export, role changes (AU-3) | P (Step 1, 7) |
+| E-4 | Sensitive action with a stolen but idle session | Step-up (password + code) for BIR keys, API keys, webhooks, full export, role changes (AU-3) | B for role changes (Step 1); P for keys, webhooks and export (Steps 6, 7, 8) |
 
 ## 3. Residual risks and open items
 

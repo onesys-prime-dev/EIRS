@@ -259,7 +259,20 @@ importers:
 
   apps/web: {}
 
-  apps/worker: {}
+  apps/worker:
+    dependencies:
+      '@eirs/crypto':
+        specifier: workspace:*
+        version: link:../../packages/crypto
+      '@eirs/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@eirs/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
+      pino:
+        specifier: 10.4.0
+        version: 10.4.0
 
   packages/bir-adapter: {}
 
