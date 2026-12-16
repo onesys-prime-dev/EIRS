@@ -6,8 +6,8 @@ import { Controller, Get, Inject, Param, Query, StreamableFile } from '@nestjs/c
 import { z } from 'zod';
 import { sha256 } from '@eirs/crypto';
 import type { PrismaClient } from '@eirs/db';
-import { renderReportPdf, renderReportXlsx, tin, type ReportData } from '@eirs/documents';
-import { AppError, Dec, Money } from '@eirs/shared';
+import { renderReportPdf, renderReportXlsx, type ReportData } from '@eirs/documents';
+import { AppError } from '@eirs/shared';
 import { AuditService } from '../../common/audit.service.js';
 import { auth, companyId } from '../../common/context.js';
 import { manilaEnd, manilaStart } from '../../common/dates.js';
@@ -15,7 +15,8 @@ import { RequirePermission } from '../../common/decorators.js';
 import { TenantDb } from '../../common/tenant-db.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { CONFIG, PRISMA, type AppConfig } from '../../config.js';
-import { manilaStamp, REPORTS, type ReportDef, type ReportParams } from './definitions.js';
+import { buildReport } from './build.js';
+import { REPORTS, type ReportDef, type ReportParams } from './definitions.js';
 
 /** Most rows in each form. A longer report needs a shorter period. */
 export const MAX_ROWS = { screen: 100_000, xlsx: 100_000, pdf: 5_000 };
@@ -94,56 +95,24 @@ export class ReportsController {
       }));
   }
 
-  private async build(def: ReportDef, p: ReportParams, limit: number): Promise<ReportData> {
-    const db = this.tdb.get();
-    const company = await db.company.findUniqueOrThrow({ where: { id: companyId() } });
-    const branches = new Map((await db.branch.findMany()).map((b) => [b.id, b.name]));
-    if (p.branchId && !branches.has(p.branchId)) throw new AppError('NOT_FOUND', 'branchId');
-    const rows = await def.load(
+  private build(def: ReportDef, p: ReportParams, limit: number): Promise<ReportData> {
+    return buildReport(
       {
-        db,
+        db: this.tdb.get(),
         base: this.base,
-        companyId: company.id,
+        companyId: companyId(),
         keys: this.cfg.fieldKeys,
-        limit,
-        branches,
+        generatedBy: auth().user.name,
+        software: {
+          name: this.cfg.softwareName,
+          version: this.cfg.softwareVersion,
+          release: this.cfg.release,
+        },
       },
+      def,
       p,
+      limit,
     );
-    if (rows.length > limit) {
-      throw new AppError(
-        'VALIDATION_FAILED',
-        'to',
-        `More than ${limit} rows. Choose a shorter period or one branch.`,
-      );
-    }
-    const totals: Record<string, string> = {};
-    for (const c of def.columns) {
-      if (!c.total) continue;
-      const sum = rows.reduce((n, r) => n.plus(r[c.key] || '0'), new Dec(0));
-      totals[c.key] = c.type === 'money' ? Money.round(sum).toString() : sum.toString();
-    }
-    const first = def.columns[0]!.key;
-    return {
-      title: def.title,
-      company: {
-        name: company.registeredName,
-        tin: tin(company.tin, company.headOfficeBranchCode),
-      },
-      branch: p.branchId ? branches.get(p.branchId)! : 'All branches',
-      period: def.dated ? `${p.from} to ${p.to}` : null,
-      generatedAt: manilaStamp(new Date()),
-      generatedBy: auth().user.name,
-      columns: def.columns,
-      rows,
-      totals: rows.length && Object.keys(totals).length ? { ...totals, [first]: 'Total' } : null,
-      notes: def.notes,
-      software: {
-        name: this.cfg.softwareName,
-        version: this.cfg.softwareVersion,
-        release: this.cfg.release,
-      },
-    };
   }
 
   private async record(action: 'report.view' | 'report.export', after: object): Promise<void> {

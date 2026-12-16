@@ -40,6 +40,8 @@ import { RolesController } from './modules/users/roles.controller.js';
 import { UsersController } from './modules/users/users.controller.js';
 import { ImportRunner } from './modules/uploads/import-runner.service.js';
 import { UploadsController } from './modules/uploads/uploads.controller.js';
+import { ExportController } from './modules/exports/export.controller.js';
+import { ExportService } from './modules/exports/export.service.js';
 
 /** Every controller of the screens' API and the client API. The route test walks this list. */
 export const CONTROLLERS = [
@@ -64,6 +66,7 @@ export const CONTROLLERS = [
   SandboxController,
   WebhooksController,
   UploadsController,
+  ExportController,
   ClientApiController,
 ];
 
@@ -94,6 +97,7 @@ export class AppModule {
         MemoService,
         PosSalesService,
         ImportRunner,
+        ExportService,
         { provide: APP_GUARD, useClass: AuthGuard },
         { provide: APP_FILTER, useClass: ErrorsFilter },
       ],

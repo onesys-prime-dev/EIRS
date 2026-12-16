@@ -84,6 +84,7 @@ model Company {
   apiClients ApiClient[]
   webhooks   Webhook[]
   importJobs ImportJob[]
+  exportJobs ExportJob[]
 
   @@unique([productionKey], map: "uq_companies_production_key")
   @@index([sandboxOf])
@@ -1170,4 +1171,36 @@ model ImportRow {
 
   @@unique([importJobId, rowNo])
   @@map("import_rows")
+}
+
+enum ExportStatus {
+  queued
+  building
+  ready
+  failed
+  expired
+}
+
+/// A full export of one company's data (system-design §11.1). The file is encrypted on disk.
+model ExportJob {
+  id           String       @id @db.Char(36)
+  companyId    String       @map("company_id") @db.Char(36)
+  status       ExportStatus @default(queued)
+  requestedBy  String       @map("requested_by") @db.Char(36)
+  createdAt    DateTime     @default(now()) @map("created_at") @db.DateTime(3)
+  finishedAt   DateTime?    @map("finished_at") @db.DateTime(3)
+  expiresAt    DateTime?    @map("expires_at") @db.DateTime(3)
+  downloadedAt DateTime?    @map("downloaded_at") @db.DateTime(3)
+  /// Of the encrypted file on disk, checked before it is read back.
+  fileSha256   Bytes?       @map("file_sha256") @db.Binary(32)
+  /// Of the ZIP the client gets.
+  zipSha256    Bytes?       @map("zip_sha256") @db.Binary(32)
+  zipSize      BigInt?      @map("zip_size")
+  error        String?      @db.VarChar(500)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([companyId, createdAt])
+  @@index([status])
+  @@map("export_jobs")
 }

@@ -31,6 +31,7 @@ export const SCOPED_MODELS: ReadonlySet<string> = new Set([
   'WebhookDelivery',
   'ImportJob',
   'ImportRow',
+  'ExportJob',
   // Read-only through tenant clients; written by appendAudit() with raw SQL.
   'AuditLog',
 ]);

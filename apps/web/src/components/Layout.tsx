@@ -167,6 +167,7 @@ export function Layout() {
           {can('user.view') && <NavItem to="/settings/users">Users and roles</NavItem>}
           {can('apikey.manage') && <NavItem to="/settings/api">API keys</NavItem>}
           {can('webhook.manage') && <NavItem to="/settings/webhooks">Webhooks</NavItem>}
+          {can('export.full') && <NavItem to="/settings/export">Data export</NavItem>}
         </nav>
         <main className="min-w-0 flex-1 p-6">
           <Outlet />

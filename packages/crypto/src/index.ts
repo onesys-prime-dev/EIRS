@@ -1,4 +1,5 @@
 export * from './field.js';
+export * from './file.js';
 export * from './hashing.js';
 export * from './apikey.js';
 export * from './outbound.js';

@@ -76,3 +76,5 @@ GRANT SELECT, INSERT, UPDATE ON {{db}}.webhooks TO {{app}};
 GRANT SELECT, INSERT, UPDATE, DELETE ON {{db}}.webhook_deliveries TO {{app}};
 GRANT SELECT, INSERT, UPDATE, DELETE ON {{db}}.import_jobs TO {{app}};
 GRANT SELECT, INSERT, UPDATE, DELETE ON {{db}}.import_rows TO {{app}};
+-- Full exports: the record of who took the data stays; the file is deleted when it expires.
+GRANT SELECT, INSERT, UPDATE ON {{db}}.export_jobs TO {{app}};

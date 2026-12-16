@@ -20,6 +20,7 @@ import { DashboardPage } from './pages/dashboard';
 import { InvoiceEditorPage, ReplacementEditorPage } from './pages/invoice-editor';
 import { InvoiceViewPage } from './pages/invoice-view';
 import { ApiKeysPage, WebhooksPage } from './pages/integration';
+import { ExportPage } from './pages/export';
 import { InvoicesPage } from './pages/invoices';
 import { MePage } from './pages/me';
 import { MemosPage, MemoViewPage, NewMemoPage } from './pages/memos';
@@ -155,6 +156,10 @@ const router = createBrowserRouter([
                   {
                     element: <RequirePermission permission="webhook.manage" />,
                     children: [{ path: '/settings/webhooks', element: <WebhooksPage /> }],
+                  },
+                  {
+                    element: <RequirePermission permission="export.full" />,
+                    children: [{ path: '/settings/export', element: <ExportPage /> }],
                   },
                   { path: '*', element: <NotFound /> },
                 ],
