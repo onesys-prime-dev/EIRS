@@ -225,6 +225,94 @@ export class UsersController {
     });
   }
 
+  @Post(':id/reactivate')
+  @RequirePermission('user.manage')
+  @HttpCode(204)
+  async reactivate(@Param(new ZodPipe(IdParam)) p: z.infer<typeof IdParam>) {
+    const co = companyId();
+    await this.tdb.get().$transaction(async (tx) => {
+      const m = await tx.userMembership.findUnique({
+        where: { userId_companyId: { userId: p.id, companyId: co } },
+        include: { user: { select: { status: true } } },
+      });
+      if (!m) throw new AppError('NOT_FOUND');
+      if (m.status === 'active') return;
+      if (m.user.status === 'deactivated') {
+        throw new AppError('CONFLICT', 'id', 'This account is disabled for every company.');
+      }
+      await tx.userMembership.update({
+        where: { id: m.id },
+        data: { status: 'active', updatedBy: auth().user.id },
+      });
+      await this.audit.record(tx, {
+        companyId: co,
+        module: 'users',
+        action: 'user.reactivate',
+        entityType: 'user',
+        entityId: p.id,
+        before: { status: m.status },
+        after: { status: 'active' },
+      });
+    });
+  }
+
+  /**
+   * Clears a user's authenticator so they set it up again at next sign-in (lost phone). Two-step
+   * belongs to the person, not the company, so a company admin may reset it only for someone who
+   * is active in no other company; anyone else goes through support. Needs step-up.
+   */
+  @Post(':id/reset-mfa')
+  @RequirePermission('user.manage', { stepUp: true })
+  @HttpCode(204)
+  async resetMfa(@Param(new ZodPipe(IdParam)) p: z.infer<typeof IdParam>) {
+    const co = companyId();
+    if (p.id === auth().user.id) {
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'id',
+        'Use My profile to change your own authenticator.',
+      );
+    }
+    const member = await this.tdb.get().userMembership.findUnique({
+      where: { userId_companyId: { userId: p.id, companyId: co } },
+    });
+    if (!member) throw new AppError('NOT_FOUND');
+    const elsewhere = await this.base.userMembership.count({
+      where: { userId: p.id, status: 'active', NOT: { companyId: co } },
+    });
+    if (elsewhere > 0) {
+      throw new AppError(
+        'CONFLICT',
+        'id',
+        'This person also uses another company. Ask support to reset it.',
+      );
+    }
+    const user = await this.base.$transaction(async (tx) => {
+      const u = await tx.user.update({
+        where: { id: p.id },
+        data: { mfaSecret: null, mfaEnabledAt: null, mfaLastStep: null },
+      });
+      await tx.mfaRecoveryCode.deleteMany({ where: { userId: p.id } });
+      await tx.session.updateMany({
+        where: { userId: p.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      await this.audit.record(tx, {
+        companyId: co,
+        module: 'users',
+        action: 'user.reset_mfa',
+        entityType: 'user',
+        entityId: p.id,
+      });
+      return u;
+    });
+    await this.mail.send(
+      user.email,
+      'EIRS: your two-step verification was reset',
+      'An administrator reset your two-step verification. Set up your authenticator again the next time you sign in. If you did not ask for this, tell your administrator.',
+    );
+  }
+
   private async keepOneAdmin(
     tx: Pick<ReturnType<TenantDb['get']>, 'userMembership'>,
     leavingUserId: string,

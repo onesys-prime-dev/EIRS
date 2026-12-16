@@ -371,7 +371,7 @@ export class AuthService {
     await this.mail.send(
       user.email,
       'EIRS: reset your password',
-      `Use this link within 30 minutes to choose a new password:\n${this.cfg.appOrigin}/reset-password#${token}\n\nIf you did not ask for this, ignore this email.`,
+      `Use this link within 30 minutes to choose a new password:\n${this.cfg.appOrigin}/password/reset#${token}\n\nIf you did not ask for this, ignore this email.`,
     );
     await this.auditPlatform('auth.reset_requested', user.id, null);
   }

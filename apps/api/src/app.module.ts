@@ -15,6 +15,7 @@ import { SessionsService } from './modules/auth/sessions.service.js';
 import { CompanyController } from './modules/company/company.controller.js';
 import { MeController } from './modules/me/me.controller.js';
 import { SystemController } from './modules/system/system.controller.js';
+import { RolesController } from './modules/users/roles.controller.js';
 import { UsersController } from './modules/users/users.controller.js';
 
 /** Every controller of the screens' API. The route test walks this list. */
@@ -24,6 +25,7 @@ export const CONTROLLERS = [
   MeController,
   CompanyController,
   UsersController,
+  RolesController,
   AuditController,
 ];
 

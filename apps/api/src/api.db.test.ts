@@ -580,3 +580,69 @@ describe('route × role matrix', () => {
     });
   }
 });
+
+describe('user life cycle', () => {
+  it('deactivate ends access to the company; reactivate restores it', async () => {
+    const u = await makeUser('cycle', [{ companyId: A.id, role: 'accountant' }]);
+    const userSession = await signIn(u, A.id);
+    expect((await userSession.req('GET', '/api/company')).status).toBe(200);
+
+    const admin = await signIn(adminA, A.id);
+    expect((await admin.req('POST', `/api/users/${u.id}/deactivate`)).status).toBe(204);
+    expect((await userSession.req('GET', '/api/company')).status).toBe(401);
+    const again = await signIn(u);
+    expect((await again.req('GET', '/api/company')).status).toBe(409);
+    expect((await again.req('POST', '/api/me/company', { companyId: A.id })).status).toBe(404);
+
+    expect((await admin.req('POST', `/api/users/${u.id}/reactivate`)).status).toBe(204);
+    expect((await (await signIn(u, A.id)).req('GET', '/api/company')).status).toBe(200);
+    const log = await prisma.auditLog.findMany({
+      where: {
+        companyId: A.id,
+        entityId: u.id,
+        action: { in: ['user.deactivate', 'user.reactivate'] },
+      },
+    });
+    expect(log.map((l) => l.action).sort()).toEqual(['user.deactivate', 'user.reactivate']);
+  });
+
+  it('reset-mfa needs step-up, ends sessions and makes the user set up again', async () => {
+    const u = await makeUser('lost-phone', [{ companyId: A.id, role: 'encoder' }]);
+    const userSession = await signIn(u, A.id);
+    const admin = await signIn(adminA, A.id);
+    const r1 = await admin.req('POST', `/api/users/${u.id}/reset-mfa`);
+    expect(r1.body).toMatchObject({ error: { code: 'AUTH_STEP_UP_REQUIRED' } });
+    await admin.req('POST', '/api/auth/step-up', { password: PASSWORD, code: await fresh(adminA) });
+    expect((await admin.req('POST', `/api/users/${u.id}/reset-mfa`)).status).toBe(204);
+
+    expect((await userSession.req('GET', '/api/me')).status).toBe(401);
+    const c = new Client();
+    const login = await c.req('POST', '/api/auth/login', { email: u.email, password: PASSWORD });
+    expect(login.body).toMatchObject({ mfaEnrolRequired: true });
+    expect((await c.req('POST', '/api/auth/mfa', { code: await code(u) })).status).toBe(401);
+    expect(mailer.sent.some((m) => m.to === u.email && m.subject.includes('reset'))).toBe(true);
+  });
+
+  it('reset-mfa is refused for someone who also uses another company', async () => {
+    const admin = await signIn(adminA, A.id);
+    await admin.req('POST', '/api/auth/step-up', { password: PASSWORD, code: await fresh(adminA) });
+    const r = await admin.req('POST', `/api/users/${twoCo.id}/reset-mfa`);
+    expect(r.status).toBe(409);
+    const row = await prisma.user.findUniqueOrThrow({ where: { id: twoCo.id } });
+    expect(row.mfaEnabledAt).not.toBeNull();
+  });
+
+  it('the roles endpoint shows the matrix read-only', async () => {
+    const c = await signIn(adminA, A.id);
+    const r = await c.req('GET', '/api/roles');
+    expect(r.status).toBe(200);
+    const roles = r.body.roles as { code: string; permissions: string[] }[];
+    expect(roles.map((x) => x.code).sort()).toEqual([
+      'accountant',
+      'auditor',
+      'client_admin',
+      'encoder',
+    ]);
+    expect(roles.find((x) => x.code === 'encoder')?.permissions).not.toContain('user.manage');
+  });
+});
