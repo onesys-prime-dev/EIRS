@@ -1,4 +1,11 @@
-import { ERRORS, type ErrorCode } from '@eirs/shared';
+import {
+  ERRORS,
+  type CustomerCategory,
+  type DiscountCategory,
+  type ErrorCode,
+  type ProductFlag,
+  type TaxType,
+} from '@eirs/shared';
 
 /**
  * Calls the screens' API (/api, same origin). The session cookie is HttpOnly, so the screens never
@@ -213,4 +220,57 @@ export interface Version {
   version: string;
   release: string;
   mode: string;
+}
+
+export interface Page<T> {
+  items: T[];
+  nextCursor: string | null;
+}
+
+export interface Customer {
+  id: string;
+  code: string | null;
+  name: string;
+  /** Masked in lists; in full on the single record. */
+  tin: string | null;
+  branchCode: string | null;
+  addressLine: string | null;
+  barangay: string | null;
+  city: string | null;
+  province: string | null;
+  zip: string | null;
+  category: CustomerCategory;
+  email: string | null;
+  status: 'active' | 'inactive';
+}
+
+export interface Product {
+  id: string;
+  code: string;
+  description: string;
+  unit: string;
+  unitPrice: string;
+  priceIncludesVat: boolean;
+  taxType: TaxType;
+  discountFlags: ProductFlag[];
+  status: 'active' | 'inactive';
+}
+
+export interface TaxRates {
+  current: string | null;
+  items: { id: string; system: boolean; vatRate: string; effectiveFrom: string }[];
+}
+
+export interface DiscountRuleRow {
+  id: string;
+  system: boolean;
+  category: DiscountCategory;
+  rate: string;
+  vatExempt: boolean;
+  eligibleFlag: ProductFlag;
+  excludedFlags: ProductFlag[];
+  capAmount: string | null;
+  effectiveFrom: string;
+  active: boolean;
+  inForce: boolean;
 }

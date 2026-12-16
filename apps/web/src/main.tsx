@@ -15,7 +15,10 @@ import {
   WelcomePage,
 } from './pages/auth';
 import { BranchesPage, CompanyPage, SeriesPage } from './pages/company';
+import { CustomersPage } from './pages/customers';
 import { HomePage, MePage } from './pages/me';
+import { ProductsPage } from './pages/products';
+import { TaxPage } from './pages/tax';
 import { UsersPage } from './pages/users';
 import { RequireCompany, RequirePermission, RequireSession } from './session';
 import './index.css';
@@ -42,7 +45,7 @@ function NotFound() {
   return <p className="p-6 text-sm">Page not found.</p>;
 }
 
-// Routes from api-and-screens §5 (Step 1 screens).
+// Routes from api-and-screens §5 (Step 1 and 2 screens).
 const router = createBrowserRouter([
   {
     element: <Root />,
@@ -65,6 +68,18 @@ const router = createBrowserRouter([
                 children: [
                   { path: '/', element: <HomePage /> },
                   { path: '/me', element: <MePage /> },
+                  {
+                    element: <RequirePermission permission="customer.view" />,
+                    children: [{ path: '/customers', element: <CustomersPage /> }],
+                  },
+                  {
+                    element: <RequirePermission permission="product.view" />,
+                    children: [{ path: '/products', element: <ProductsPage /> }],
+                  },
+                  {
+                    element: <RequirePermission permission="tax.view" />,
+                    children: [{ path: '/settings/tax', element: <TaxPage /> }],
+                  },
                   {
                     element: <RequirePermission permission="audit.view" />,
                     children: [{ path: '/audit', element: <AuditPage /> }],

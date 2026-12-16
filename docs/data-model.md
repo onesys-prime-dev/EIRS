@@ -133,8 +133,8 @@ Unique: `(user_id, company_id)`.
 | code | VARCHAR(50) NULL | Unique per company if set |
 | name | VARCHAR(255) | |
 | tin | enc NULL | |
-| tin_bidx | bidx NULL | Index `(company_id, tin_bidx)` |
-| branch_code | CHAR(5) NULL | Buyer's TIN branch code |
+| tin_bidx | bidx NULL | The company ID is part of the hashed value, so equal TINs in two companies differ |
+| branch_code | CHAR(5) NULL | Buyer's TIN branch code; `00000` when a TIN is given without one. Unique `(company_id, tin_bidx, branch_code)` |
 | address fields | VARCHAR | |
 | category | ENUM('individual','business','government') | |
 | email | VARCHAR(254) NULL | For emailing PDFs |
@@ -153,22 +153,20 @@ Unique: `(user_id, company_id)`.
 | status | ENUM('active','inactive') | |
 
 ### tax_rates
-`(id, company_id NULL, vat_rate DECIMAL(7,6), effective_from DATE, approved_by, standard columns)`. NULL company = system default (12%). Rows are added, never edited.
+`(id, company_id NULL, vat_rate DECIMAL(7,6), effective_from DATE, approved_by, created_by, created_at)`. NULL company = system default (12%). Rows are added, never edited or removed (grants and triggers).
 
 ### discount_rules
 | Column | Type | Notes |
 |---|---|---|
 | company_id | CHAR(36) NULL | NULL = system default |
 | category | ENUM('SC','PWD','NAC','SP','SC_BNPC','PWD_BNPC') | BNPC = 5% basic necessities and prime commodities |
-| discount_rate | DECIMAL(7,6) | e.g. 0.200000 |
-| vat_exempt | BOOLEAN | SC, PWD, SP: true |
-| vat_applied_after_discount | BOOLEAN | NAC: true (VAT on the discounted amount) |
+| rate | DECIMAL(7,6) | e.g. 0.200000 |
+| vat_exempt | BOOLEAN | SC, PWD, SP: true. False: VAT stays, charged on the discounted amount (NAC, BNPC) |
 | eligible_flag | VARCHAR(30) | Product flag that qualifies |
 | excluded_flags | JSON | e.g. `["childrens_meal","party_package","bulk_order","delivery_fee"]` |
-| cap_amount | DECIMAL(18,2) NULL | e.g. 125.00 for BNPC |
-| cap_period | ENUM('transaction','week') NULL | Applied per transaction (system-design T-6) |
+| cap_amount | DECIMAL(18,2) NULL | e.g. 125.00 for BNPC; applied per transaction (system-design T-6) |
 | effective_from | DATE | |
-| active | BOOLEAN | Inactive until Accounting approves |
+| active | BOOLEAN | Inactive until Accounting approves. System rows stay inactive: approving one copies it to the company |
 | approved_by, approved_at | | |
 
 ## 4. Drafts (editable)

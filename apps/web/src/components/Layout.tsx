@@ -136,6 +136,8 @@ export function Layout() {
       <div className="flex flex-1">
         <nav aria-label="Main" className="w-56 shrink-0 border-r border-slate-200 bg-white p-3">
           <NavItem to="/">Home</NavItem>
+          {can('customer.view') && <NavItem to="/customers">Customers</NavItem>}
+          {can('product.view') && <NavItem to="/products">Products</NavItem>}
           {can('audit.view') && <NavItem to="/audit">Audit trail</NavItem>}
           {can('company.view') && (
             <>
@@ -147,6 +149,7 @@ export function Layout() {
               <NavItem to="/settings/series">Number series</NavItem>
             </>
           )}
+          {can('tax.view') && <NavItem to="/settings/tax">Tax</NavItem>}
           {can('user.view') && <NavItem to="/settings/users">Users and roles</NavItem>}
         </nav>
         <main className="flex-1 p-6">

@@ -88,7 +88,7 @@ Session cookie + CSRF header on changes. All responses `Cache-Control: no-store`
 | Method | Path | Permission |
 |---|---|---|
 | GET, POST, PATCH | `/api/customers[/:id]` | `customer.view` / `customer.manage` |
-| GET | `/api/customers?tin=` | `customer.view` (blind-index search) |
+| POST | `/api/customers/search` | `customer.view` (by TIN through the blind index, or by name; POST keeps both out of URLs and logs) |
 | GET, POST, PATCH | `/api/products[/:id]` | `product.view` / `product.manage` |
 | GET, POST | `/api/tax/rates` | `tax.view` / `tax.manage` |
 | GET, POST | `/api/tax/discount-rules`, POST `/:id/approve` | `tax.view` / `tax.manage` |

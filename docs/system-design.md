@@ -255,16 +255,18 @@ Pure function: `compute(input, rules) → result`. No database, no clock. The sa
    - The discount base is always the VAT-exclusive amount (`net_of_vat`).
    - `special_discount = base × rule.rate`. If the line is shared (a group meal), only the claimant's share gets it: share = VAT-exclusive amount ÷ number of diners (RMC 38-2012).
    - If `rule.vat_exempt`: the claimant's share becomes VAT-exempt (Senior Citizen, PWD, Solo Parent).
-   - If `rule.vat_applied_after_discount`: VAT stays and is charged on the discounted amount (National Athletes and Coaches).
+   - Otherwise VAT stays and is charged on the discounted amount (National Athletes and Coaches, groceries). On a VAT-inclusive price the amount payable drops by the discount plus its VAT.
    - If the rule has a cap (for example the 5% grocery discount, ₱125 a week), the discount stops at the cap for this transaction.
    - Only one special discount per line; a promo discount and a special discount never combine; the higher one applies (RR 7-2010 §5).
-4. Split into `vatable_amount`, `vat_amount = vatable_amount × rate`, `exempt_amount`, `zero_rated_amount`, `line_total`, each rounded half-up to 2 decimals.
+4. Split into `vatable_amount`, `vat_amount`, `exempt_amount`, `zero_rated_amount`, `line_total`, each rounded half-up to 2 decimals. On a VAT-exclusive price, `vat_amount = vatable_amount × rate`. On a VAT-inclusive price with no claim, `vatable_amount = price ÷ (1 + rate)` and VAT is the difference, so the buyer pays exactly the shelf price.
+
+A seller that is not VAT-registered charges no VAT: VATable items are reported as VAT-exempt and prices are taken as they are.
 
 **Checks against BIR's examples (₱1,120 VAT-inclusive):** Senior Citizen or PWD pays ₱800; Solo Parent pays ₱900; Athlete or Coach pays ₱896 (₱800 + ₱96 VAT). Group meal ₱4,480 for 4 diners with 1 senior: senior pays ₱800, the other three ₱3,360, bill ₱4,160. These are test cases in `packages/tax-engine/cases/`.
 
 **Totals:** sums of the rounded line values: gross, regular discounts, special discounts, VATable sales, VAT, VAT-exempt sales, zero-rated sales, total amount due.
 
-**Rules are data, not code.** `discount_rules` holds, per category and effective date: rate, VAT treatment, eligible product flag, excluded item flags, cap and cap period. Accounting approves each rule row; the engine just applies it. Seed rows (inactive until approved):
+**Rules are data, not code.** `discount_rules` holds, per category and effective date: rate, VAT treatment, eligible product flag, excluded item flags and cap. Accounting approves each rule row; the engine just applies it. Seed rows (inactive until approved):
 
 | Category | Rate | VAT | Eligible | Source |
 |---|---|---|---|---|
@@ -286,6 +288,9 @@ Pure function: `compute(input, rules) → result`. No database, no clock. The sa
 | T-4 | Group meals | **Answered:** VAT-exclusive total ÷ number of diners (RMC 38-2012) |
 | T-5 | Promo plus SC/PWD | **Answered:** never both; the higher applies (RR 7-2010 §5) |
 | T-6 | Weekly grocery cap across separate purchases | Cap applied per transaction only; the seller cannot see other stores' purchases |
+| T-7 | VAT on a VAT-inclusive price: the difference, or vatable × rate (can differ by one centavo) | The difference, so the total equals the price |
+| T-8 | Non-VAT seller: how sales are classed and printed | VATable items reported as VAT-exempt, no VAT |
+| T-9 | Start dates of the seed rules | As in `packages/shared/src/tax.ts`; to be checked with T-3 |
 
 Accounting's test cases live in `packages/tax-engine/cases/*.json` (inputs and expected outputs) and run on every change. Property tests (`fast-check`) check that totals always equal the sum of lines and are never negative.
 
