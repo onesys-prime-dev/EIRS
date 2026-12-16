@@ -1,0 +1,54 @@
+import { Module, type DynamicModule } from '@nestjs/common';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import type { PrismaClient } from '@eirs/db';
+import { CONFIG, MAILER, PRISMA, type AppConfig } from './config.js';
+import { AccessService } from './common/access.service.js';
+import { AuditService } from './common/audit.service.js';
+import { AuthGuard } from './common/auth.guard.js';
+import { ErrorsFilter } from './common/errors.filter.js';
+import type { Mailer } from './common/mailer.js';
+import { TenantDb } from './common/tenant-db.js';
+import { AuditController } from './modules/audit/audit.controller.js';
+import { AuthController } from './modules/auth/auth.controller.js';
+import { AuthService } from './modules/auth/auth.service.js';
+import { SessionsService } from './modules/auth/sessions.service.js';
+import { CompanyController } from './modules/company/company.controller.js';
+import { MeController } from './modules/me/me.controller.js';
+import { SystemController } from './modules/system/system.controller.js';
+import { UsersController } from './modules/users/users.controller.js';
+
+/** Every controller of the screens' API. The route test walks this list. */
+export const CONTROLLERS = [
+  SystemController,
+  AuthController,
+  MeController,
+  CompanyController,
+  UsersController,
+  AuditController,
+];
+
+@Module({})
+export class AppModule {
+  static register(deps: {
+    config: AppConfig;
+    prisma: PrismaClient;
+    mailer: Mailer;
+  }): DynamicModule {
+    return {
+      module: AppModule,
+      controllers: CONTROLLERS,
+      providers: [
+        { provide: CONFIG, useValue: deps.config },
+        { provide: PRISMA, useValue: deps.prisma },
+        { provide: MAILER, useValue: deps.mailer },
+        SessionsService,
+        AccessService,
+        AuditService,
+        TenantDb,
+        AuthService,
+        { provide: APP_GUARD, useClass: AuthGuard },
+        { provide: APP_FILTER, useClass: ErrorsFilter },
+      ],
+    };
+  }
+}

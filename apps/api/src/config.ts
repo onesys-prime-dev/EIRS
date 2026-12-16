@@ -1,0 +1,96 @@
+import { readFileSync } from 'node:fs';
+import { KeyRing } from '@eirs/crypto';
+import { loadEnv, requireEnv } from '@eirs/db';
+
+/** Application settings, read once at start (security-baseline §4 settings table). */
+export interface AppConfig {
+  mode: 'A' | 'B';
+  production: boolean;
+  port: number;
+  /** Origin of the screens, e.g. https://eirs.example.ph; used for the Origin check and links. */
+  appOrigin: string;
+  database?: string;
+  fieldKeys: KeyRing;
+  blindIndexKey: Buffer<ArrayBuffer>;
+  /** Pepper for API keys and recovery codes (HMAC). */
+  pepper: Buffer<ArrayBuffer>;
+  sessionIdleMs: number;
+  sessionAbsoluteMs: number;
+  stepUpMs: number;
+  lockoutAttempts: number;
+  lockoutMs: number;
+  loginPerIpPerMinute: number;
+  /** Two-step, enrol and step-up tries per user per 5 minutes. */
+  mfaPerUserPer5Min: number;
+  inviteTtlMs: number;
+  resetTtlMs: number;
+  smtp: { host: string; port: number; from: string; requireTls: boolean };
+  softwareName: string;
+  softwareVersion: string;
+  release: string;
+}
+
+function key32(name: string): Buffer<ArrayBuffer> {
+  const b = Buffer.from(requireEnv(name), 'base64');
+  if (b.length < 32) throw new Error(`${name} must be at least 32 bytes (base64)`);
+  return b;
+}
+
+function packageVersion(): string {
+  try {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- fixed path next to this module
+    const p = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
+      version?: string;
+    };
+    return p.version ?? '0.0.0';
+  } catch {
+    return '0.0.0';
+  }
+}
+
+export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
+  loadEnv();
+  const production = process.env.NODE_ENV === 'production';
+  const cfg: AppConfig = {
+    mode: process.env.EIRS_MODE === 'B' ? 'B' : 'A',
+    production,
+    port: Number(process.env.API_PORT ?? 3000),
+    appOrigin: process.env.APP_ORIGIN ?? `http://localhost:${process.env.WEB_PORT ?? 5173}`,
+    // Keys given by the caller (tests) are not read from the environment.
+    fieldKeys:
+      overrides.fieldKeys ??
+      KeyRing.fromEnv(
+        process.env.FIELD_ENCRYPTION_KEYS ?? process.env.FIELD_ENCRYPTION_KEY,
+        process.env.FIELD_ENCRYPTION_ACTIVE,
+      ),
+    blindIndexKey: overrides.blindIndexKey ?? key32('BLIND_INDEX_KEY'),
+    pepper: overrides.pepper ?? key32('API_KEY_PEPPER'),
+    sessionIdleMs: 15 * 60_000,
+    sessionAbsoluteMs: 8 * 3600_000,
+    stepUpMs: 10 * 60_000,
+    lockoutAttempts: 5,
+    lockoutMs: 15 * 60_000,
+    loginPerIpPerMinute: 20,
+    mfaPerUserPer5Min: 10,
+    inviteTtlMs: 72 * 3600_000,
+    resetTtlMs: 3600_000,
+    smtp: {
+      host: process.env.SMTP_HOST ?? '127.0.0.1',
+      port: Number(process.env.SMTP_PORT ?? 1025),
+      from: process.env.MAIL_FROM ?? 'eirs@localhost',
+      requireTls: production,
+    },
+    softwareName: 'EIRS',
+    softwareVersion: process.env.EIRS_VERSION ?? packageVersion(),
+    release: process.env.EIRS_RELEASE ?? 'dev',
+    ...overrides,
+  };
+  if (production && !cfg.appOrigin.startsWith('https://')) {
+    throw new Error('APP_ORIGIN must be https in production');
+  }
+  return cfg;
+}
+
+export const CONFIG = Symbol('CONFIG');
+export const PRISMA = Symbol('PRISMA');
+export const MAILER = Symbol('MAILER');

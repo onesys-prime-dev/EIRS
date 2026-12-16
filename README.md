@@ -42,7 +42,7 @@ Local development on Windows with Laragon. Made-up data only: production data is
    pnpm db:admin setup    # schemas eirs_dev, eirs_test, eirs_shadow; users eirs_migrator and eirs_app
    pnpm db:migrate        # runs migrations as eirs_migrator, on eirs_dev and eirs_test
    pnpm db:admin grants   # gives eirs_app only the rights in packages/db/sql/grants.sql
-   pnpm db:seed           # roles and permissions
+   pnpm db:seed           # roles, permissions and the platform audit chain (DB_TARGET=test for eirs_test)
    ```
 
    | User | Used by | Rights |
@@ -52,6 +52,15 @@ Local development on Windows with Laragon. Made-up data only: production data is
 
    `setup` also turns on `log_bin_trust_function_creators` (needed for the migrator to create triggers without SUPER; safe with row-based binary logs). Run `pnpm db:admin grants` again after any migration that adds tables.
 8. Check everything: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:db`. Then `pnpm dev`. 
+9. Make a made-up company to sign in with. This prints a one-time invite link for its first client admin (open it, set a password, then set up two-step verification):
+
+   ```sh
+   pnpm --filter @eirs/api bootstrap --tin 123456789 --name "Sample Trading Inc." --rdo 050 \
+     --address "1 Sample St." --city Makati --province "Metro Manila" --zip 1200 --vat \
+     --admin-email admin@example.test --admin-name "Ana Admin"
+   ```
+
+   Use made-up data only on a developer PC. The script prints the link and sends no email.
 
 ## Local addresses
 
@@ -77,7 +86,7 @@ Local development on Windows with Laragon. Made-up data only: production data is
 | `pnpm format:check` | Prettier | ✓ |
 | `pnpm typecheck` | TypeScript, strict | ✓ |
 | `pnpm test` | Unit tests (no database) | ✓ |
-| `pnpm test:db` | Database tests: grants and triggers refuse forbidden statements | ✓ (MySQL 8.4 service) |
+| `pnpm test:db` | Database tests: grants and triggers refuse forbidden statements; the API end to end (sign-in, company separation, roles, step-up, audit chain) | ✓ (MySQL 8.4 service) |
 | `pnpm audit --audit-level high` | Known vulnerabilities | ✓ |
 | — | CodeQL, gitleaks, OSV-Scanner | ✓ (`security.yml`, also weekly) |
 

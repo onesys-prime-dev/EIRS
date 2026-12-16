@@ -81,4 +81,8 @@ jobs:
         run: pnpm --filter @eirs/db exec prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
       - run: pnpm db:admin grants
       - run: pnpm db:seed
+      - name: Seed the test schema
+        run: pnpm db:seed
+        env:
+          DB_TARGET: test
       - run: pnpm test:db

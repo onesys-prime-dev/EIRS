@@ -6,6 +6,7 @@
     { "path": "packages/db" },
     { "path": "packages/tax-engine" },
     { "path": "packages/documents" },
-    { "path": "packages/bir-adapter" }
+    { "path": "packages/bir-adapter" },
+    { "path": "apps/api" }
   ]
 }
