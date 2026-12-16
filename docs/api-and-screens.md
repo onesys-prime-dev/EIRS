@@ -1,0 +1,259 @@
+# EIRS API and Screens
+
+Every permission, endpoint and screen. The permission matrix here is the one the code seeds and the one specifications section 6.1 must show (Annex A item 14.5). Design rules are in [system-design.md](system-design.md); tables in [data-model.md](data-model.md).
+
+---
+
+## 1. Permissions and roles
+
+Roles from C3 and specifications 6.1. ✓ = allowed. **Own branch** = limited to the user's branch if their membership has one.
+
+| Permission | Client admin | Encoder / cashier | Accountant | Auditor |
+|---|---|---|---|---|
+| `company.view` | ✓ | | ✓ | ✓ |
+| `company.manage` (company, branches, number series) | ✓ | | | |
+| `user.view` | ✓ | | | ✓ |
+| `user.manage` (invite, change role, deactivate) | ✓ | | | |
+| `customer.view`, `product.view` | ✓ | ✓ | ✓ | ✓ |
+| `customer.manage`, `product.manage` | ✓ | ✓ | | |
+| `tax.view` | ✓ | | ✓ | ✓ |
+| `tax.manage` (VAT rate, discount rules) | ✓ | | ✓ | |
+| `invoice.view` | ✓ | ✓ own branch | ✓ | ✓ |
+| `invoice.create` (drafts), `invoice.issue` | ✓ | ✓ own branch | | |
+| `invoice.cancel` | ✓ | | ✓ | |
+| `invoice.manual_entry` (outage invoices) | ✓ | | ✓ | |
+| `memo.issue` | ✓ | | ✓ | |
+| `document.download` (PDF, print, email) | ✓ | ✓ own branch | ✓ | ✓ |
+| `sales.view` | ✓ | | ✓ | ✓ |
+| `report.view`, `report.export` | ✓ | | ✓ | ✓ |
+| `audit.view`, `audit.verify` | ✓ | | ✓ | ✓ |
+| `transmission.view` | ✓ | | ✓ | ✓ |
+| `transmission.retry` | ✓ | | ✓ | |
+| `alert.acknowledge` | ✓ | | ✓ | |
+| `upload.create` (sales files) | ✓ | ✓ own branch | ✓ | |
+| `bir.manage` (BIR keys, certification/live switch) | ✓ (step-up) | | | |
+| `apikey.manage`, `webhook.manage` | ✓ (step-up) | | | |
+| `export.full` (full data export) | ✓ (step-up) | | | |
+| `settings.manage` | ✓ | | | |
+| `license.manage` (Mode A) | ✓ | | | |
+
+**Nobody** can edit or delete an issued document or an audit record: no such permission or endpoint exists.
+
+**Platform roles (Mode B only):**
+
+| Permission | ESP admin | ESP support |
+|---|---|---|
+| `platform.companies` (onboard, suspend, read-only, close) | ✓ | |
+| `platform.status` (system health, queues, all alerts) | ✓ | ✓ |
+| `platform.backups` (backup reports, restore requests) | ✓ | |
+| `platform.support_grant.request` | ✓ | ✓ |
+| `platform.support_grant.approve` (not their own) | ✓ | |
+| `platform.version` (view release records) | ✓ | ✓ |
+
+**API clients:** allowed actions per key, chosen by the client admin from `invoice.issue`, `invoice.read`, `invoice.pdf`, `invoice.cancel`, `memo.issue`, `product.read`.
+
+---
+
+## 2. Screens' API (`/api`)
+
+Session cookie + CSRF header on changes. All responses `Cache-Control: no-store`. Lists use `?cursor=&limit=` (max 100).
+
+### Authentication and profile
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| POST | `/api/auth/login` | public | Throttled |
+| POST | `/api/auth/mfa` | partial session | TOTP or recovery code |
+| POST | `/api/auth/mfa/enrol`, `/api/auth/mfa/confirm` | partial session (first login) | Returns QR data once; recovery codes once |
+| POST | `/api/auth/logout` | session | |
+| POST | `/api/auth/password/forgot`, `/api/auth/password/reset` | public | Same response whether the email exists or not |
+| POST | `/api/auth/invite/accept` | public (token) | |
+| POST | `/api/auth/step-up` | session | Password + TOTP |
+| GET | `/api/me` | session | User, memberships, permissions, active company |
+| POST | `/api/me/company` | session | Switch active company (rotates session) |
+| POST | `/api/me/password` | session | Ends other sessions |
+| GET, DELETE | `/api/me/sessions[/:id]` | session | |
+
+### Company set-up
+| Method | Path | Permission |
+|---|---|---|
+| GET, PATCH | `/api/company` | `company.view` / `company.manage` |
+| GET, POST, PATCH | `/api/branches[/:id]` | `company.view` / `company.manage` |
+| GET, POST, PATCH | `/api/series[/:id]` | `company.view` / `company.manage` (locked fields refused after first use) |
+| GET, POST, PATCH | `/api/users[/:id]` | `user.view` / `user.manage` |
+| POST | `/api/users/:id/deactivate`, `/reactivate`, `/reset-mfa` | `user.manage` |
+| GET | `/api/roles` | `user.view` | The matrix, read-only |
+| GET | `/api/users/access-review` | `user.view` | Quarterly review export |
+
+### Master data and tax
+| Method | Path | Permission |
+|---|---|---|
+| GET, POST, PATCH | `/api/customers[/:id]` | `customer.view` / `customer.manage` |
+| GET | `/api/customers?tin=` | `customer.view` (blind-index search) |
+| GET, POST, PATCH | `/api/products[/:id]` | `product.view` / `product.manage` |
+| GET, POST | `/api/tax/rates` | `tax.view` / `tax.manage` |
+| GET, POST | `/api/tax/discount-rules`, POST `/:id/approve` | `tax.view` / `tax.manage` |
+| POST | `/api/tax/preview` | `invoice.create` | Runs the tax engine on a draft without saving |
+
+### Invoices, memos, sales
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET, POST, PATCH, DELETE | `/api/drafts[/:id]` | `invoice.create` | Only drafts can be changed or discarded |
+| POST | `/api/drafts/:id/issue` | `invoice.issue` | Issue transaction (system-design 7.1) |
+| GET | `/api/invoices` | `invoice.view` | Filters: dates, branch, customer, status, transmission status, serial, source |
+| GET | `/api/invoices/:id` | `invoice.view` | Includes history: transmissions, memos, cancellation, audit entries |
+| GET | `/api/invoices/:id/pdf` | `document.download` | Audited |
+| POST | `/api/invoices/:id/email` | `document.download` | Audited |
+| POST | `/api/invoices/:id/cancel` | `invoice.cancel` | Reason required |
+| POST | `/api/invoices/manual` | `invoice.manual_entry` | Paper serial and date required |
+| POST | `/api/invoices/:id/memos` | `memo.issue` | Credit or debit |
+| GET | `/api/memos[/:id]`, `/api/memos/:id/pdf` | `invoice.view` / `document.download` | |
+| GET | `/api/sales`, `/api/sales/summary?period=day|month` | `sales.view` | |
+
+### Reports, audit, transmissions, status
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/api/reports/:report?from=&to=&branch=&format=json|pdf|xlsx` | `report.view` (`report.export` for files) | Reports listed in section 4; large ones return a job ID |
+| GET | `/api/files/:id` | owner's permission | Generated files; link expires |
+| GET | `/api/dashboard` | any company role | Content limited by permissions |
+| GET | `/api/audit?from=&to=&actor=&action=&entity=` | `audit.view` | |
+| POST | `/api/audit/verify` | `audit.verify` | Starts a chain check; result shown on screen |
+| GET | `/api/transmissions`, `/api/transmissions/:documentId` | `transmission.view` | |
+| POST | `/api/transmissions/:documentId/retry` | `transmission.retry` | Only `failed_needs_action` documents |
+| GET | `/api/status` | any session | Indicator: online/offline/degraded, waiting count |
+| GET, POST | `/api/alerts`, `/api/alerts/:id/acknowledge` | `transmission.view` / `alert.acknowledge` | |
+
+### Integration, exit, settings
+| Method | Path | Permission |
+|---|---|---|
+| GET, POST | `/api/api-clients`, POST `/:id/rotate`, `/:id/revoke` | `apikey.manage` (secret shown once) |
+| POST | `/api/sandbox` | `apikey.manage` (creates the test company) |
+| GET, POST, PATCH | `/api/webhooks[/:id]`, POST `/:id/test` | `webhook.manage` |
+| GET | `/api/webhooks/:id/deliveries` | `webhook.manage` |
+| POST, GET | `/api/uploads`, `/api/uploads/:id` | `upload.create` |
+| POST, GET | `/api/exports`, `/api/exports/:id` | `export.full` |
+| GET, PUT | `/api/bir/credentials` | `bir.manage` (keys write-only, never returned) |
+| POST | `/api/bir/environment` | `bir.manage` (live needs Permit to Transmit recorded) |
+| POST | `/api/bir/test-connection` | `bir.manage` |
+| GET, PATCH | `/api/settings` | `company.view` / `settings.manage` |
+| GET, POST | `/api/license` | `license.manage` (Mode A) |
+| GET | `/api/system/version` | public | Name, version, release (item 10) |
+| GET | `/health`, `/ready` | public, localhost/monitor only | No details |
+
+### Platform (Mode B, `/api/platform`)
+Companies (onboard, suspend, set read-only, close), support grants (request, approve, revoke), status across companies, backup reports, release records.
+
+### BIR callback (only if the callback is used, decision C15)
+`POST /bir/callback` — BIR's signature verified per BIR's guide; source IPs allowlisted if BIR publishes them.
+
+---
+
+## 3. Client API (`/v1`)
+
+For client POS and accounting systems. `Authorization: Bearer <key>`. JSON only. Published as an OpenAPI 3.1 document (`/v1/openapi.json`) with a written guide (task S7.8).
+
+| Method | Path | Key action | Notes |
+|---|---|---|---|
+| POST | `/v1/invoices` | `invoice.issue` | Issue from a POS sale (idempotent by `posReference`) |
+| GET | `/v1/invoices/:id` | `invoice.read` | Status, serial, EIS unique ID, totals, BIR reference |
+| GET | `/v1/invoices?posReference=` | `invoice.read` | Find by the POS's own reference |
+| GET | `/v1/invoices/:id/pdf` | `invoice.pdf` | |
+| POST | `/v1/invoices/:id/cancel` | `invoice.cancel` | If allowed for the key |
+| POST | `/v1/invoices/:id/memos` | `memo.issue` | If allowed for the key |
+| GET | `/v1/products?code=` | `product.read` | So the POS can check codes |
+| GET | `/v1/status` | any key | EIRS and BIR connection status, key expiry date |
+
+**Issue request (example; amounts are strings):**
+
+```json
+{
+  "posReference": "POS1-20261216-000123",
+  "soldAt": "2026-12-16T14:03:11+08:00",
+  "customer": { "name": "Walk-in" },
+  "lines": [
+    { "productCode": "COF-12", "qty": "2", "unitPrice": "120.00" },
+    { "productCode": "CAKE-01", "qty": "1", "unitPrice": "95.00" }
+  ],
+  "discountClaims": [
+    { "category": "SC", "idNumber": "…", "holderName": "…", "lineNos": [1], "share": "0.5" }
+  ],
+  "expectedTotals": { "totalAmountDue": "300.71", "vatAmount": "23.04" }
+}
+```
+
+Worked out with the design's default rules (system-design 6.3; prices include 12% VAT; Accounting decisions T-1 to T-4 still open):
+- **Line 1:** ₱240.00 ÷ 1.12 = ₱214.29 before VAT. The Senior Citizen's half is ₱107.14, less the 20% discount (₱21.43), so ₱85.71 is VAT-exempt. The other half is ₱107.14 VATable plus ₱12.86 VAT.
+- **Line 2:** ₱95.00 is ₱84.82 VATable plus ₱10.18 VAT.
+- **Totals:** ₱300.71 due, of which ₱23.04 is VAT.
+
+**Responses:** `201` new invoice; `200` same `posReference` and same body (the original invoice); `409 DUPLICATE_REFERENCE_CONFLICT` same reference, different body; `422 TOTALS_MISMATCH` (both values per field), `422 UNKNOWN_PRODUCT`, `422 VALIDATION_FAILED` (field and message); `403 ACTION_NOT_ALLOWED`; `423 COMPANY_READ_ONLY`; `429` with `Retry-After`.
+
+**Versioning:** breaking changes go to `/v2`; `/v1` keeps working for at least 6 months after notice (planned).
+
+---
+
+## 4. Reports (module 10, item 13)
+
+All reports: period, branch filter, screen + PDF + XLSX, software name and version in the footer, generation audited. Column layouts are templates until BIR's prescribed formats are confirmed.
+
+| Report | Permission | Source |
+|---|---|---|
+| Sales Summary (daily, monthly, per branch) | `report.view` | invoices, memos, cancellations |
+| Sales Book / Invoice Register (serial order, with status) | `report.view` | invoices |
+| Senior Citizen Sales | `report.view` | invoice_discount_claims (SC), decrypted for the report |
+| PWD Sales | `report.view` | claims (PWD) |
+| National Athletes and Coaches Sales | `report.view` | claims (NAC) |
+| Solo Parent Sales | `report.view` | claims (SP) |
+| Cancelled / Voided Invoices | `report.view` | cancellations |
+| Credit / Debit Memos | `report.view` | memos |
+| Audit Trail | `audit.view` | audit_logs |
+| Transmission Status | `transmission.view` | invoices, memos, transmissions |
+| User Access | `user.view` | users, memberships, sessions |
+
+---
+
+## 5. Screens (`apps/web`)
+
+**Layout on every screen:**
+- **Header:** company and branch switcher, Online/Offline/Degraded badge with the count waiting for BIR, alerts bell, user menu.
+- **Footer:** software name, version and release.
+- **Sandbox:** a red "TEST AREA" bar when the active company is a sandbox.
+- **Before accreditation (Mode B demos):** a "Not yet authorized for production" banner (A1).
+
+| Area | Screen | Route | Who sees it | Step |
+|---|---|---|---|---|
+| Access | Login (footer shows name and version) | `/login` | Everyone | 1 |
+| | Two-step code; first-login set-up (password, authenticator, recovery codes) | `/login/mfa`, `/welcome` | Everyone | 1 |
+| | Forgot and reset password; accept invitation | `/password/*`, `/invite/:token` | Everyone | 1 |
+| | About panel (name, version, release, licence status) | dialog | Everyone | 1 |
+| | My profile: password, authenticator, recovery codes, sessions | `/me` | Everyone | 1 |
+| Home | Dashboard: sales today and month by branch, waiting for BIR, failed sends, alerts | `/` | All company roles (content by permission) | 5 |
+| Invoices | Invoice list and search | `/invoices` | `invoice.view` | 3 |
+| | New / edit draft: customer picker or walk-in, lines by product, discount claim panel, live tax preview, Issue button | `/invoices/new`, `/drafts/:id` | `invoice.create` | 3 |
+| | Invoice view: PDF preview, print, email, status timeline (issued → transmitted), BIR reference, memos, cancel | `/invoices/:id` | `invoice.view` | 3, 6 |
+| | Manual invoice entry (outage) | `/invoices/manual` | `invoice.manual_entry` | 4 |
+| Memos | Memo list; new memo from an invoice; memo view | `/memos`, `/invoices/:id/memo` | `invoice.view` / `memo.issue` | 4 |
+| Sales | Sales list; daily and monthly summary | `/sales` | `sales.view` | 4 |
+| Master data | Customers list and form | `/customers` | `customer.view` | 2 |
+| | Products list and form | `/products` | `product.view` | 2 |
+| Reports | Report picker; each report with filters and download | `/reports/:report` | `report.view` | 5 |
+| BIR | Transmissions: waiting, failed (with reason), accepted; retry | `/transmissions` | `transmission.view` | 6 |
+| | Alerts | `/alerts` | `transmission.view` | 6 |
+| Audit | Audit trail search; verify chain | `/audit` | `audit.view` | 1 |
+| Upload | Upload sales file; results with download | `/uploads` | `upload.create` | 7 |
+| Settings | Company details and BIR permits | `/settings/company` | `company.view` | 1 |
+| | Branches; number series | `/settings/branches`, `/settings/series` | `company.manage` | 1 |
+| | Users and roles (matrix read-only) | `/settings/users` | `user.view` | 1 |
+| | Tax: VAT rate, discount rules (approval) | `/settings/tax` | `tax.view` | 2 |
+| | BIR connection: keys, test connection, certification/live | `/settings/bir` | `bir.manage` | 6 |
+| | API keys and sandbox; webhooks and deliveries | `/settings/api`, `/settings/webhooks` | `apikey.manage`, `webhook.manage` | 7 |
+| | Data export | `/settings/export` | `export.full` | 8 |
+| | Licence (Mode A) | `/settings/license` | `license.manage` | 8 |
+| | General settings (thresholds, walk-in text, serial format) | `/settings/general` | `settings.manage` | 1 |
+| Platform (Mode B) | Companies; support grants; system status; backups; releases | `/platform/*` | Platform roles | 9 |
+
+**Screen rules:**
+- Actions the user lacks permission for are hidden, but the server still checks every one.
+- Money is shown with `₱` and 2 decimals. Dates and times are shown in Asia/Manila.
+- Every destructive or legal action (issue, cancel, memo, switch to live, rotate key) has a confirmation dialog that names what happens.
+- Forms use the same zod schemas as the API, so errors match.
+- Keyboard-friendly issuing for cashiers; WCAG 2.2 AA as the accessibility target.

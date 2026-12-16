@@ -6,6 +6,7 @@ How we build EIRS from today's empty skeleton to a Mode A release and Mode B rea
 |---|---|
 | Based on | EIRS Full Plan (Parts A, B), System Proposal (Parts C, D), EIRS Checklist.xlsx, RMC No. 110-2026 Annex A |
 | Security rules | [security-baseline.md](security-baseline.md): every control named here (SEC-xx) is defined there |
+| System design | [system-design.md](system-design.md) (how it is built), [data-model.md](data-model.md) (tables, grants, triggers), [api-and-screens.md](api-and-screens.md) (permissions, endpoints, screens) |
 | Repository | https://github.com/onesys-prime-dev/EIRS (public during CI/CD set-up; private before BIR-specific code, see 1.1) |
 | Status on 16 December 2026 | Step 0 in progress: repository skeleton and developer PC set-up done |
 | Tracking | Sheet 3 of EIRS Checklist.xlsx, mirrored as GitHub issues with one milestone per step |
@@ -109,10 +110,10 @@ Each step lists build tasks, security tasks, tests, the gate and the Annex A evi
 | S0.2 | Lock decisions D-1 to D-13; write `docs/decisions/` | 1.2 |
 | S0.3 | GitHub organization and repo security settings | Two-step verification required for all org members; secret scanning with push protection; Dependabot alerts and security updates; private vulnerability reporting; ruleset on `main` (PR required, 1 approval, dismiss stale approvals, required checks, no force push, no deletion, linear history); CODEOWNERS (SEC-SC-5) |
 | S0.4 | pnpm supply-chain settings, `.npmrc` and `pnpm-workspace.yaml` | Frozen lockfile in CI; install scripts blocked except an approved list; minimum release age for new versions; every package listed in `docs/dependencies.md` (SEC-SC-1, SC-2) |
-| S0.5 | TypeScript, ESLint (with security rules), Prettier, Vitest base config shared by all workspaces | `strict: true`; lint rule bans `Number` arithmetic on money types, `eval`, `dangerouslySetInnerHTML` |
+| S0.5 | TypeScript, ESLint (with security rules), Prettier, Vitest base config shared by all workspaces; add the workspaces `packages/tax-engine`, `packages/documents`, `packages/crypto` (system-design §2) | `strict: true`; lint rule bans `Number` arithmetic on money types, `eval`, `dangerouslySetInnerHTML`, `$queryRawUnsafe`; import boundaries between packages |
 | S0.6 | CI workflow `ci.yml` on every pull request | Install (frozen), lint, type-check, unit tests, `pnpm audit --audit-level high`, licence check; actions pinned to commit SHA; `permissions: contents: read` |
 | S0.7 | Security workflows | CodeQL (JavaScript/TypeScript); secret scan (gitleaks) as a second layer to GitHub's; OSV-Scanner on the lockfile; weekly scheduled run |
-| S0.8 | Database users and first migration | `eirs_migrator` and `eirs_app` with grants from SEC-DB-2; first migration from D4 (companies, branches, users, roles, permissions, role_permissions, sessions, audit_logs, system_settings, document_series); triggers that block UPDATE/DELETE on `audit_logs` and changes to locked invoice fields |
+| S0.8 | Database users and first migration | `eirs_migrator` and `eirs_app` with grants from SEC-DB-2; first migration from [data-model.md](data-model.md) sections 1, 2, 9 and 10 (companies, branches, document_series, users, roles, permissions, role_permissions, user_memberships, sessions, mfa_recovery_codes, user_tokens, audit_logs, audit_chain_heads, system_settings, key_versions); `grants.sql` (data-model §11); audit triggers (§12); seed of roles and permissions (api-and-screens §1) |
 | S0.9 | Fake BIR server (`apps/fake-bir`) | Login with session key and token, batch upload, inquiry, callback, error codes from D10; modes that accept, reject, time out, and **receive but lose the reply**; `docs/fake-bir-assumptions.md` lists every assumption to check against BIR's files |
 | S0.10 | Register on BIR's EIS certification portal; download the API guide, JSON format and certification guide into `docs/bir/` | Store the portal login in the password manager, not in the repo |
 | S0.11 | Staging server | Hardened per SEC-INF (VPN-only admin, firewall, TLS); separate database; deploy by CI over SSH with a deploy-only key; no client data |
@@ -247,8 +248,8 @@ Each step lists build tasks, security tasks, tests, the gate and the Annex A evi
 | ID | Task | Security controls |
 |---|---|---|
 | S8.1 | Backups: change logs every 5 minutes, daily encrypted backup, restore script | SEC-BK-1 to BK-4 |
-| S8.2 | Full export with checksums; read-only mode | Export audited; package encrypted with a client-chosen passphrase |
-| S8.3 | License check: signed license file verified offline; online check sends key, version and installation ID only; 30-day grace | SEC-MA-3 |
+| S8.2 | Full export with checksums; read-only mode (system-design 11.1) | Export audited; package encrypted at rest; download only through an authenticated link that expires after 7 days |
+| S8.3 | License check: signed license file verified offline; online check sends key, version and installation ID only; 30-day grace. Build `apps/license-server` (our side: issues and renews signed licence files; no invoice data) | SEC-MA-3 |
 | S8.4 | Docker images: minimal base, non-root, read-only file system, no extra privileges; image scan; SBOM; signed | SEC-MA-1, SC-6 |
 | S8.5 | Installer: creates every secret on the client's server; database not exposed; TLS set-up; firewall guidance | SEC-MA-2 |
 | S8.6 | Update procedure that checks the image signature before running it | SEC-MA-4 |

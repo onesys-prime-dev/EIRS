@@ -65,7 +65,7 @@ The full model is in `docs/threat-models/system.md` (task S0.13), updated each s
 | AU-2 | Password rules per NIST SP 800-63B | Minimum 12 characters (plan value; two-step verification is required for all users), maximum at least 64; no forced character mixes; no forced periodic change; rejected if in a list of common or breached passwords stored on the server (no outside call, so Mode A works offline) | Unit tests | ASVS V6; ISO 5.17 |
 | AU-3 | Two-step verification for every human user (decision D-9) | TOTP (RFC 6238), set up at first login; 10 single-use recovery codes stored hashed; a used code cannot be reused; TOTP secret encrypted (CR-2); re-check password + code before sensitive actions: change two-step settings, create or show API keys, enter or change BIR keys, full data export, change roles | Integration tests | ASVS V6; ISO 8.5; CC6.1 |
 | AU-4 | Stop guessing | 5 failed tries lock the account for 15 minutes; login also limited per IP address (20 per minute); same error message whether the user exists or not; the user is emailed on lockout, password change and two-step change | Integration tests | ASVS V6 |
-| AU-5 | Sessions kept on the server | 256-bit random session ID; only its hash stored in the `sessions` table; cookie `__Host-eirs_session` with `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`; idle time-out 15 minutes; absolute limit 12 hours; new ID at login and after two-step; logout and password change end the session(s) on the server; users can see and end their other sessions | Integration tests | ASVS V7; ISO 8.5 |
+| AU-5 | Sessions kept on the server | 256-bit random session ID; only its hash stored in the `sessions` table; cookie `__Host-eirs_session` with `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`; idle time-out 15 minutes; absolute limit 8 hours (specifications 5.4); new ID at login and after two-step; logout and password change end the session(s) on the server; users can see and end their other sessions | Integration tests | ASVS V7; ISO 8.5 |
 | AU-6 | Cross-site request forgery blocked | `SameSite=Strict`, plus a per-session token sent in an `X-CSRF-Token` header on every change request, plus an `Origin` header check | Integration tests; ZAP | ASVS V3, V7 |
 | AU-7 | Staff accounts (ESP system administrator, Mode B) | Named accounts only, no shared logins; two-step required; reach the admin side only through the VPN | Quarterly access review | ISO 8.2; CC6.2 |
 
@@ -229,7 +229,7 @@ The client runs EIRS on its own server. Responsibilities are shared and written 
 | Password hash | Argon2id, ≥ 19 MiB, t ≥ 2, p = 1, tuned to 0.25–0.5 s |
 | Lockout | 5 failures → 15 minutes; 20 logins per minute per IP |
 | Two-step | TOTP for all users; 10 recovery codes |
-| Session | Idle 15 min; absolute 12 h; `__Host-` cookie, `SameSite=Strict` |
+| Session | Idle 15 min; absolute 8 h; `__Host-` cookie, `SameSite=Strict` |
 | TLS | 1.2 and 1.3; HSTS 1 year |
 | Field encryption | AES-256-GCM, 96-bit random nonce, key version, row-bound AAD |
 | API keys | 32-byte secret, HMAC-SHA256 stored, 90-day life, 14-day overlap |

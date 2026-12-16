@@ -1,0 +1,12 @@
+# EIRS documents
+
+| Document | Read it for |
+|---|---|
+| [execution-plan.md](execution-plan.md) | What to do, in what order: build steps 0 to 9, tasks, gates, decisions, gaps to fix first |
+| [system-design.md](system-design.md) | How the system is built: parts, code layout, modules, issuing, tax, BIR sending, audit, deployment, testing |
+| [data-model.md](data-model.md) | Every table and column, database users and grants, triggers, retention |
+| [api-and-screens.md](api-and-screens.md) | Permission matrix, every API endpoint, client API, reports, screens |
+| [security-baseline.md](security-baseline.md) | Security controls (SEC-xx), standards, settings, checks |
+| [dependencies.md](dependencies.md) | Approved packages (Annex A item 15.3) |
+
+The company-level plans (EIRS Full Plan, System Proposal, EIRS Checklist.xlsx, Annex A files) and the Technical and Functional Specifications are kept outside this repository. When a design here changes a value in the specifications, update the specifications too: Annex A item 14 must describe the real system.

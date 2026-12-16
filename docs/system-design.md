@@ -1,0 +1,545 @@
+# EIRS System Design
+
+How the whole system is built: parts, code layout, how each module works, the hard flows (issuing, tax, BIR sending, audit), deployment for both modes, and testing. Read with:
+
+| Document | What it holds |
+|---|---|
+| [execution-plan.md](execution-plan.md) | Build steps 0 to 9, tasks, gates, order |
+| [security-baseline.md](security-baseline.md) | Security controls (SEC-xx) and settings |
+| [data-model.md](data-model.md) | Every table, column, key, grant and trigger |
+| [api-and-screens.md](api-and-screens.md) | Every API endpoint with its permission, the client API, and every screen |
+
+Sources: EIRS Technical and Functional Specifications (draft, 15 December 2026, "the specifications"), System Proposal Parts C and D, EIRS Full Plan, EIRS Checklist.xlsx.
+
+**Status of choices.** This design uses the recommended Step 0 decisions (execution plan 1.2: NestJS, Prisma, zod, PDFKit, Recharts, server-side sessions, API keys, GitHub Actions). If a decision changes, update this file in the same pull request. Anything marked **(as reported)** comes from third-party summaries of BIR's files and must be checked against BIR's official EIS documents (task S0.10) before the code that depends on it is merged.
+
+---
+
+## 1. The system at a glance
+
+```
+            Browser (React SPA)              Client POS / accounting system
+                    │ HTTPS                              │ HTTPS  /v1  (API key)
+                    ▼                                    ▼
+        ┌───────────────────────── Edge ─────────────────────────────┐
+        │  WAF / anti-DDoS (Mode B)  →  Nginx: TLS, static files,     │
+        │                                reverse proxy /api and /v1    │
+        └──────────────────────────────┬──────────────────────────────┘
+                                       ▼ 127.0.0.1:3000
+        ┌──────────── apps/api (NestJS) ─────────────┐
+        │ auth · permissions · company filter · audit │──┐
+        │ invoices · tax · reports · client API ...   │  │
+        └──────────────┬──────────────────────────────┘  │
+                       │ Prisma (eirs_app user)          │ jobs table
+                       ▼                                 ▼
+               ┌──────────────┐               ┌──────────────────────┐
+               │  MySQL 8.4   │◄──────────────│ apps/worker          │
+               │  (localhost) │               │ BIR sending, PDFs,   │
+               └──────────────┘               │ webhooks, imports,   │
+                       ▲                      │ exports, alerts,     │
+          encrypted    │                      │ audit anchor, backups│
+          backups ─────┘                      └───────┬──────────────┘
+                                                      │ HTTPS (allowlist)
+                          ┌───────────────────────────┼─────────────────────┐
+                          ▼                           ▼                     ▼
+                  BIR EIS (or fake-bir)      Client webhooks        License server (Mode A)
+```
+
+| Process | What it is | Runs where |
+|---|---|---|
+| `apps/web` | React + TypeScript single-page app, built to static files | Served by Nginx |
+| `apps/api` | NestJS REST API: screens' API (`/api`) and client API (`/v1`) | PM2 (Mode B, staging) or container (Mode A) |
+| `apps/worker` | Background jobs and schedules | PM2 or container; exactly one scheduler active |
+| `apps/fake-bir` | Copy of BIR's EIS API for development and tests | Developer PCs, CI, staging (never production) |
+| `apps/license-server` | **Added.** Issues and renews signed license files (Mode A). Holds license records only, never invoice data | Our own small server, separate database |
+| MySQL 8.4 | One schema per installation | Same server, bound to localhost |
+| File storage | PDFs, reports, imports, exports: a folder outside any web root behind a `FileStore` interface (local disk now; object storage later) | Same server; encrypted backups off-server |
+
+One code base runs both modes. `EIRS_MODE=A` (client-installed, one company, license on, platform screens off) or `EIRS_MODE=B` (hosted, many companies, platform screens on, license off).
+
+## 2. Code layout
+
+pnpm workspace, TypeScript `strict` everywhere, Node 24 LTS.
+
+```
+apps/
+  web/                React SPA
+    src/app/          router, layout (header with company switcher + Online/Offline badge, footer with version)
+    src/features/     one folder per module: invoices/, customers/, reports/ ...
+    src/lib/          API client (typed from packages/shared), money formatting, dates (Asia/Manila)
+  api/
+    src/main.ts       bootstrap: helmet headers, body limits, global pipes/guards/filters
+    src/common/       guards (session, api-key, permission, company), zod pipe, error filter,
+                      request-context (request id, actor, company), audit interceptor, rate limiter
+    src/modules/      auth, me, companies, branches, series, users, customers, products, tax,
+                      drafts, invoices, memos, sales, reports, audit, transmissions, status,
+                      uploads, exports, api-clients, webhooks, bir-settings, settings, license,
+                      platform (Mode B), client-api-v1
+  worker/
+    src/runner.ts     job loop (claims jobs with SKIP LOCKED)
+    src/scheduler.ts  cron schedules, guarded by a MySQL named lock so only one runs
+    src/jobs/         one file per job type (section 9)
+  fake-bir/           Express-free minimal HTTP server; scenario switches (accept, reject, timeout, lose-reply)
+  license-server/     added in Step 8
+packages/
+  shared/             zod schemas, enums, permission matrix, error codes, Money and Quantity types
+  tax-engine/         **added**: pure functions, no I/O; used by api (authoritative) and web (preview)
+  documents/          **added**: PDFKit invoice/memo/report layouts, ExcelJS reports, footer with name/version
+  db/                 prisma/schema.prisma, migrations (incl. raw SQL for grants and triggers),
+                      tenant extension, seed (made-up data), audit helper
+  bir-adapter/        everything BIR-specific behind one interface (section 8)
+  crypto/             **added**: field encryption (AES-256-GCM), blind index, key ring, API key hashing, HMAC
+deploy/
+  vps/                server set-up script, Nginx site, PM2 ecosystem file, backup scripts, logrotate
+  mode-a/             docker-compose.yml, Dockerfiles, install.sh, update.sh, backup container
+  ci/                 shared CI scripts
+docs/                 these documents, decisions/, threat-models/, bir/ (BIR files; private repo only), runbooks/
+.github/              workflows, CODEOWNERS, dependabot.yml, pull request template
+```
+
+The three **added** packages keep critical rules in one place with their own tests: tax (Accounting signs off), documents (Annex A items 12 and 13), crypto (security review). Add them to D3 of the proposal.
+
+### Dependency rules (enforced by lint)
+
+- `apps/web` may import `packages/shared` and `packages/tax-engine` only.
+- Only `packages/bir-adapter` knows BIR's format, URLs and crypto.
+- Only `packages/db` creates Prisma clients; apps get a client already wrapped with the company filter.
+- No package imports from an `apps/*` folder.
+
+### Main libraries (each goes in `docs/dependencies.md` when added)
+
+| Purpose | Library |
+|---|---|
+| API framework | `@nestjs/*` (Express adapter) |
+| Database | `prisma`, `@prisma/client` |
+| Validation | `zod` |
+| Money | `decimal.js` |
+| Password hashing | `@node-rs/argon2` (prebuilt, no install script) |
+| TOTP | `otplib` |
+| JWS / JWE for BIR | `jose` |
+| Security headers | `helmet` |
+| Logging | `pino`, `nestjs-pino` |
+| PDF / Excel | `pdfkit`, `exceljs` |
+| CSV | `csv-parse`, `csv-stringify` |
+| Email | `nodemailer` |
+| Schedules | `node-cron` |
+| Screens | `react`, `react-router`, `@tanstack/react-query`, `react-hook-form`, `tailwindcss`, `@radix-ui/*` (accessible primitives), `recharts` |
+| Tests | `vitest`, `fast-check`, `supertest`, `@playwright/test`, `k6` (load, outside node_modules) |
+
+## 3. Cross-cutting rules
+
+### 3.1 Request pipeline (api)
+
+Every request passes, in order:
+
+1. **Request context**: request ID, client IP (from Nginx `X-Forwarded-For`, trusted proxy only), user agent.
+2. **Authentication**: session cookie (`/api`) or API key (`/v1`). Public routes are listed explicitly (login, password reset, health).
+3. **CSRF check** on `/api` state changes (SEC-AU-6).
+4. **Company resolution**: from the session's active company or the API key. Never from the URL or body.
+5. **Access mode**: if the company is `read_only` (lapsed license, exit) or `closed`, only view and export permissions pass.
+6. **Permission guard**: the route's declared permission against the role's permissions (deny by default).
+7. **Validation**: zod schema for params, query and body; unknown fields rejected.
+8. **Handler** runs in a transaction where it writes; the audit helper writes in the **same** transaction.
+9. **Error filter**: `{ "error": { "code", "message", "field", "requestId" } }`; no internal details.
+
+### 3.2 Company separation
+
+- Every business table has `company_id`. The Prisma tenant extension, created per request with the resolved company, adds `company_id = ?` to every read and write on those tables, and throws if a query would run without it.
+- Platform code (Mode B staff, scheduled jobs across companies) uses a separate, explicitly named "system" client, and every use is reviewed (CODEOWNERS).
+- Raw SQL (`$queryRaw`) must include `company_id` in its `WHERE`; a lint rule flags raw SQL in reviews.
+
+### 3.3 Money and quantities
+
+- Database: amounts `DECIMAL(18,2)`; unit prices `DECIMAL(18,4)`; quantities `DECIMAL(18,4)`; rates `DECIMAL(7,6)`.
+- Code: `Money` and `Quantity` wrap `decimal.js`; the JSON API carries them as strings (`"1234.50"`). JS `number` is never used for money (lint rule).
+- Rounding: half-up to 2 decimals per line, then totals are sums of rounded lines (specifications 3.1). Any other rule needs Accounting's written decision (section 6.4).
+
+### 3.4 Time
+
+- Stored as UTC `DATETIME(3)`. Shown and printed in Asia/Manila (UTC+8). BIR payloads use the format BIR's guide prescribes.
+- Business dates (report periods, "today's sales") are computed in Asia/Manila.
+- All servers run NTP (chrony). The worker refuses to send to BIR if its clock check fails (SEC-LG-3). Update specifications 9.5, which says "PHT", to "stored UTC, shown PHT".
+
+### 3.5 IDs
+
+- Primary keys: UUIDv7 stored as `CHAR(36)` (time-ordered, so index inserts stay cheap; not guessable in URLs).
+- Exception: `audit_logs` uses a `BIGINT` auto-increment key plus a per-company sequence number for the hash chain.
+- Business numbers (serial numbers, EIS unique IDs) are separate columns with their own unique keys.
+
+### 3.6 Errors and codes
+
+All error codes live in `packages/shared/errors.ts` with a message, an HTTP status and, for the client API, documentation. Examples: `AUTH_INVALID`, `AUTH_LOCKED`, `PERMISSION_DENIED`, `VALIDATION_FAILED`, `SERIES_NOT_SET`, `TOTALS_MISMATCH`, `DUPLICATE_REFERENCE_CONFLICT`, `COMPANY_READ_ONLY`, `BIR_NOT_CONFIGURED`.
+
+## 4. Modules
+
+Each row says where the module's code lives, its main tables, and the step that builds it. Details of each flow follow in sections 5 to 12.
+
+| # | Module | Main code | Main tables | Step |
+|---|---|---|---|---|
+| 1 | Dashboard | api `reports/dashboard`, web `features/dashboard` | reads invoices, transmissions, alerts | 5 |
+| 2 | Company and Branch | api `companies`, `branches`, `series` | companies, branches, document_series | 1 |
+| 3 | Users and Roles | api `users`, `auth` | users, user_memberships, roles, permissions, role_permissions | 1 |
+| 4 | Customers | api `customers` | customers | 2 |
+| 5 | Products and Services | api `products` | products | 2 |
+| 6 | Electronic Invoices | api `drafts`, `invoices`; documents | invoice_drafts…, invoices, invoice_items, invoice_discount_claims, cancellations, document_files | 3 |
+| 7 | Supplementary Documents | api `memos` | memos, memo_items | 4 |
+| 8 | Sales | api `sales` | reads issued documents | 4 |
+| 9 | Tax | tax-engine, api `tax` | tax_rates, discount_rules | 2 |
+| 10 | BIR Reports | api `reports`, documents, worker `render-report` | generated_files | 5 |
+| 11 | Audit Trail | db audit helper, api `audit`, worker `audit-anchor`, `audit-verify` | audit_logs, audit_chain_heads, audit_anchors | 1 |
+| 12 | BIR Transmission | bir-adapter, worker `transmit`, `inquire` | bir_credentials, transmission_batches, transmissions, jobs | 6 |
+| 13 | Security and Access | api `auth`, `common`; crypto | sessions, mfa_recovery_codes, user_tokens, key_versions | 1, 7 |
+| 14 | Monitoring | worker `bir-health`, `queue-age-alerts`; api `status` | system_status, alerts | 6, 9 |
+| 15 | Backup and DR | deploy scripts, worker `backup-check` | backup_runs | 8 |
+| 16 | Configuration and Versioning | api `settings`; deploy writes version | system_settings | 1 |
+| 17 | Client API and Upload | api `client-api-v1`, `uploads`, `webhooks`; worker `import`, `webhook-deliver` | api_clients, webhooks, webhook_deliveries, import_jobs, import_rows | 7 |
+| 18 | Data Export and Exit | api `exports`; worker `build-export` | export_jobs, generated_files | 8 |
+| 19 | Subscription and License | api `license`; worker `license-check`; license-server | licenses | 8 |
+
+## 5. Identity and access (modules 3, 13)
+
+### 5.1 Accounts and roles
+
+- A **user** is a person (`users`). A **membership** links a user to a company with exactly one role (`user_memberships`), optionally limited to one branch (cashiers).
+- Roles are fixed in v1, seeded from the permission matrix (C3, specifications 6.1): `client_admin`, `encoder`, `accountant`, `auditor`; platform roles `esp_admin`, `esp_support` (Mode B only); `api_client` is a machine actor, not a role. Fixed roles keep the matrix in the specifications true for the submitted build. Custom roles can come later.
+- The full permission list and matrix are in [api-and-screens.md §1](api-and-screens.md#1-permissions-and-roles).
+
+### 5.2 Login flow
+
+```
+POST /api/auth/login {email, password}
+  ├─ throttle per IP and per account; verify Argon2id hash (dummy hash if no user, same timing)
+  ├─ fail → count; 5th failure locks 15 min; email the user; audit "login_failed"
+  └─ ok → session created with mfa_passed=false
+        ├─ MFA not set up (first login) → must change invited password, then enrol TOTP, get recovery codes
+        └─ POST /api/auth/mfa {code} → mfa_passed=true, session ID rotated, audit "login"
+```
+
+- Invitations and password resets use single-use tokens (32 random bytes, stored hashed, 30-minute expiry for reset, 72 hours for invite) sent by email.
+- **Step-up**: sensitive actions require password + TOTP again within the last 5 minutes (SEC-AU-3 list).
+- Sessions: SEC-AU-5. A user can belong to several companies (Mode B) and switches the active company; switching rotates the session ID and is audited.
+
+### 5.3 Mode B staff and support access
+
+Staff accounts have no membership in client companies. To help a client, a staff member opens a **support grant** (ticket reference, reason, client company, up to 4 hours), approved by a second staff member. While active, the staff member has `auditor`-level read access to that company, every action is audited with the grant ID, and the client admin sees the grant on their audit screen.
+
+## 6. Master data and tax (modules 2, 4, 5, 9)
+
+### 6.1 Company, branches, number series
+
+- Company holds the seller details printed on every document: registered name, trade name, TIN, head-office branch code, RDO, address, VAT registration, and the BIR permits (PTI, EIS certification ID, Permit to Transmit).
+- Branch codes are the TIN branch codes (5 digits).
+- One **active** number series per branch and document type. A series is editable until its first number is used, then locked; a new series can replace it only if the old one ends cleanly (no reuse of numbers).
+- The serial number format (prefix, padding) is a setting, kept as a template until BIR's rules are confirmed.
+
+### 6.2 Customers and products
+
+- Customer TIN encrypted with a blind index for search and duplicate checks (SEC-CR-2, CR-3). Walk-in sales need no customer record; the buyer name defaults to a configurable "walk-in" text.
+- Products: code unique per company, unit, unit price, whether the price **includes VAT**, tax type (`VATABLE`, `EXEMPT`, `ZERO_RATED`), and eligibility flags for each special discount category.
+- Products and customers are deactivated, never deleted once used.
+
+### 6.3 Tax engine (`packages/tax-engine`)
+
+Pure function: `compute(input, rules) → result`. No database, no clock. The same function runs on the screen for a preview and on the server for the authoritative result.
+
+**Input:** lines (qty, unit price, price-includes-VAT, tax type, line discount, eligible categories), optional special discount claims (category, which lines it covers, share if shared), VAT rate and discount rules effective on the issue date.
+
+**Per line:**
+
+1. `gross = qty × unit_price`; minus regular line discount.
+2. If the price includes VAT and the line is VATable: `net_of_vat = gross ÷ (1 + rate)`; else `net_of_vat = gross`.
+3. If a special discount claim covers the line:
+   - Discount base is `net_of_vat` where the rule says the sale is VAT-exempt for that buyer (Senior Citizen and PWD: VAT exemption plus 20% discount, as the law requires); otherwise the base is per the rule.
+   - `special_discount = base × rule.rate`. If the line is shared (for example a group meal), only the claimant's share gets the discount.
+   - The line moves from VATable to VAT-exempt where the rule says so.
+4. Split into `vatable_amount`, `vat_amount = vatable_amount × rate`, `exempt_amount`, `zero_rated_amount`, `line_total`, each rounded half-up to 2 decimals.
+
+**Totals:** sums of the rounded line values: gross, regular discounts, special discounts, VATable sales, VAT, VAT-exempt sales, zero-rated sales, total amount due.
+
+**Rules are data, not code.** `discount_rules` holds, per category (SC, PWD, NAC, SP) and effective date: discount rate, whether the sale becomes VAT-exempt, which product flags qualify, and any caps. Accounting approves each rule row; the engine just applies it. This matters because the plan marks Athletes/Coaches and Solo Parent rules "to confirm", and rates change by law.
+
+**VAT-class split:** if BIR's format needs one VAT class per invoice (as reported; confirm), the engine returns groups, and issuing creates one invoice per group under one sale reference.
+
+### 6.4 Tax decisions Accounting must make before Step 2 ends
+
+| # | Question | Default in this design |
+|---|---|---|
+| T-1 | VAT per line, or once on the invoice total? | Per line, then summed |
+| T-2 | Rounding mode | Half-up, 2 decimals, per line |
+| T-3 | Athletes/Coaches and Solo Parent: rate, VAT exemption, eligible items, caps | Rule rows left inactive until approved |
+| T-4 | Shared purchases (group meals) for SC/PWD | Claimant's equal share, entered by the cashier |
+| T-5 | Can a regular promo discount combine with SC/PWD? | No: the higher one applies (confirm) |
+
+Accounting's test cases live in `packages/tax-engine/cases/*.json` (inputs and expected outputs) and run on every change. Property tests (`fast-check`) check that totals always equal the sum of lines and are never negative.
+
+## 7. Invoicing (modules 6, 7, 8)
+
+### 7.1 Drafts and issuing
+
+Drafts live in `invoice_drafts` (editable). Issuing **inserts** a new row in `invoices`; issued rows can never be edited (SEC-IN-4, DB-2).
+
+**Issue transaction** (`InvoiceService.issue`, one MySQL transaction, READ COMMITTED):
+
+```
+1. Load draft (company filter), check status = draft and permission invoice.issue
+2. Check company access_mode = active, branch active, BIR settings present
+3. Compute with tax-engine using rules effective now (Asia/Manila date)
+4. SELECT … FROM document_series WHERE company_id=? AND branch_id=? AND doc_type=? AND status='active' FOR UPDATE
+5. serial_number = next_number; serial_no = format(prefix, serial_number)
+6. eis_unique_id = birAdapter.makeEisUniqueId(company, issued_at, control_no)   (24 chars, as reported)
+7. Snapshot seller (company + branch) and buyer (customer or walk-in) into the invoice row
+8. content_hash = SHA-256(canonical JSON of the invoice, lines and claims)        (RFC 8785)
+9. INSERT invoices, invoice_items, invoice_discount_claims
+10. UPDATE document_series SET next_number = next_number + 1
+11. UPDATE invoice_drafts SET status='issued', invoice_id=?
+12. INSERT jobs (render-pdf), jobs (transmit) — unique keys stop duplicates
+13. audit.append('invoice.issue', …)   (locks this company's chain head)
+COMMIT
+```
+
+- **Lock order is always: series row, then audit chain head.** Every write path follows it, so no deadlocks.
+- A rollback leaves `next_number` untouched, so numbers have no gaps and no duplicates.
+- The concurrency test issues 1,000 invoices in parallel on one series and checks the numbers are exactly 1..1000.
+
+### 7.2 Cancellation, memos and corrections
+
+- **Cancel** (permission `invoice.cancel`, reason required): inserts a `cancellations` row and sets `invoices.status = cancelled`. The number is kept. If already transmitted, the correction goes to BIR as BIR prescribes (memo or correction invoice; confirm, B7). The design supports both: a memo, or a new invoice with `corrects_invoice_id`.
+- **Credit and debit memos** have their own series, link to the invoice (and optionally to its lines), use the same tax engine, and follow the same issue transaction pattern. A credit memo can never exceed what remains on the invoice after earlier memos.
+- **Manual invoices** (issued on paper during an outage): entered later with `source = manual`, the paper serial number (unique per branch), the paper date as the sale date and the entry time stored separately. They are queued for BIR like any other invoice.
+
+### 7.3 Sales views
+
+Sales lists and summaries read issued invoices, memos and cancellations. A memo adjusts the summary of the period it is issued in. Lists are paginated (keyset pagination on `issued_at, id`) with filters for date, branch, user, customer, status and transmission status.
+
+### 7.4 Documents (PDF)
+
+- The `render-pdf` job draws the PDF with PDFKit from the **issued row only**. The footer has the software name, version and release (module 16) and any BIR-required accreditation text.
+- PDF metadata dates are set to the issue time, so re-rendering gives the same bytes. The PDF's SHA-256 is stored in `document_files`.
+- `GET …/pdf` serves the stored file, or renders it on the spot if the job has not run yet. Downloads are audited.
+- The layout and field list are a template in `packages/documents/templates/`, because BIR's final field list is still to confirm (specifications 9.2).
+
+## 8. BIR transmission (modules 12, 14)
+
+### 8.1 Adapter interface (`packages/bir-adapter`)
+
+```ts
+interface BirAdapter {
+  makeEisUniqueId(input): string;                         // 24 chars (as reported)
+  buildPayload(doc: IssuedDocument): BirDocumentJson;     // BIR JSON format
+  login(cred: BirCredential): Promise<BirSession>;        // session key + token (6 h, as reported)
+  submitBatch(s: BirSession, docs: SignedDoc[]): Promise<BatchReceipt>;   // 1–100 docs
+  inquire(s: BirSession, ref: string): Promise<DocResult[]>;
+  health(cred: BirCredential): Promise<HealthResult>;
+  classifyError(code: string): 'retry' | 'fix_and_retry' | 'permanent' | 'duplicate';
+}
+```
+
+- Versioned by BIR guide version (`v2_0/`), so a new BIR guide is a new folder, not edits everywhere.
+- Crypto (as reported): random AES-256 session key sent encrypted with BIR's public key; each document signed JWS RS256 with the taxpayer's key; batch encrypted with the session key; signed request headers. Implemented with `jose` and Node `crypto` only.
+- Credentials come from a `CredentialResolver`: in Mode A the client's own; in Mode B per company, or the ESP's if BIR says so (B7). Private keys are decrypted only inside the worker, in memory (SEC-KM-3).
+- `environment`: `certification` (eis-cert.bir.gov.ph) or `live`. Switching a company to live needs a recorded Permit to Transmit, a step-up login by the client admin, and is audited.
+
+### 8.2 Sending pipeline (worker)
+
+```
+transmit job (per document, unique key = doc id)
+  → transmission_status: pending
+dispatcher (every 10 s, per company and environment)
+  → claim up to 100 pending docs (SKIP LOCKED); clock check; login or reuse token
+  → buildPayload → re-check content_hash against the stored row (stop if different: SEV-1)
+  → sign each → encrypt batch → submitBatch
+  → store transmission_batches (BIR reference) and one transmissions row per doc (attempt_no)
+  → transmission_status: sent_awaiting_result; schedule inquiry job (30 s, then backoff)
+inquiry job
+  → SUC001: accepted; store BIR reference; transmitted_at; webhook event; status Transmitted
+  → SYN003 (duplicate ID): treat as received, then confirm by inquiry
+  → retry class (timeout, 5xx, token expired): back to pending with next_attempt_at
+  → fix_and_retry (e.g. ERR001 seller TIN not registered): failed_needs_action; alert client admin
+  → permanent (format error): failed_needs_action; alert our on-call (it is our bug)
+```
+
+- **Retry waits:** 1, 5, 15, 60 minutes, then every 60 minutes until accepted. The EIS unique ID never changes, so a resend can never create a second BIR record.
+- **Lost reply:** a timeout after sending counts as "unknown". The next step is always an inquiry, never a blind resend.
+- **Age alerts:** `queue-age-alerts` runs every 15 minutes and alerts at 24 hours and 48 hours waiting (BIR's limit is 3 days, as reported).
+- **Callback** (optional, decision C15): if used, `POST /bir/callback` checks BIR's signature and feeds the same result handler as inquiry. Inquiry stays as a backup.
+- **Test data never goes live:** sandbox companies (section 10.3) are bound to the fake BIR or the certification portal only; the dispatcher refuses otherwise.
+
+### 8.3 Transmission status (shown to users)
+
+| `transmission_status` | Screen label (specifications 9.1) |
+|---|---|
+| `pending`, `sending`, `sent_awaiting_result` | Issued, waiting for BIR |
+| `accepted` | Transmitted (with BIR reference) |
+| `retrying` | Transmission failed (retrying) |
+| `failed_needs_action` | Transmission failed (needs action), with the reason |
+
+Document status (`issued`, `cancelled`) is kept separate from transmission status.
+
+### 8.4 Online / Offline / Degraded indicator (item 11)
+
+- The `bir-health` job runs every 60 seconds per active BIR credential and stores the result in `system_status`.
+- **Online:** last BIR check succeeded within 60 seconds and the failed queue is below the threshold.
+- **Degraded:** BIR reachable, but failed or retrying documents are above N, or the oldest waiting document is older than X (values in settings, to set from volumes).
+- **Offline:** last successful check older than 120 seconds.
+- The header polls `GET /api/status` every 30 seconds and shows the badge with the count of documents waiting. Issuing continues while offline.
+
+## 9. Worker jobs
+
+| Job | Trigger | What it does |
+|---|---|---|
+| `transmit` / dispatcher | On issue; every 10 s | Section 8.2 |
+| `inquire` | After submit; backoff | Section 8.2 |
+| `bir-health` | Every 60 s | Indicator |
+| `queue-age-alerts` | Every 15 min | 24 h / 48 h alerts |
+| `render-pdf` | On issue | Section 7.4 |
+| `render-report` | On request (large reports) | PDF/XLSX to `generated_files` |
+| `webhook-deliver` | On BIR result, cancel | Signed POST; retries 1, 5, 15, 60 min, then hourly for 24 h |
+| `import` | On upload | Section 10.4 |
+| `build-export` | On request | Section 11.1 |
+| `audit-anchor` | Daily 00:30 PHT | Sign each company's chain head; write outside the database |
+| `audit-verify` | Daily 01:30 PHT; on demand | Recompute chains; alert SEV-1 on mismatch |
+| `reencrypt` | After key rotation | Re-encrypt fields to the new key version |
+| `license-check` | Daily (Mode A) | Section 11.2 |
+| `backup-check` | Daily | Read the backup report; alert if missing or failed |
+| `cleanup` | Hourly | Expired sessions, tokens, generated files past expiry, old import files |
+
+**Runner:** claims jobs with `SELECT … FOR UPDATE SKIP LOCKED`, marks them `running` with a lease (5 minutes), and retries with backoff up to `max_attempts`, then `dead` plus an alert. A crashed worker's lease expires and the job is picked up again; jobs are written to be safe to run twice.
+
+## 10. Client integration (module 17)
+
+### 10.1 Client API (`/v1`)
+
+- **Auth:** `Authorization: Bearer eirs_live_<keyId>_<secret>` (SEC-API-1). The key fixes company, branch, allowed actions and environment.
+- **Issue:** `POST /v1/invoices` with `posReference`, sale time, lines by product code, optional customer, optional discount claims, and the POS's own totals.
+  - EIRS computes with the tax engine. If any POS total differs from EIRS's by more than 0.01, it returns `422 TOTALS_MISMATCH` with both values per field.
+  - Unknown product codes are rejected, never created.
+  - Walk-in sales need no customer TIN.
+- **Same sale, one invoice:** `(company_id, pos_reference)` is unique. A repeat with the same body returns `200` with the original invoice. A repeat with a **different** body (hash differs) returns `409 DUPLICATE_REFERENCE_CONFLICT`.
+- Full endpoint list: [api-and-screens.md §3](api-and-screens.md#3-client-api-v1).
+
+### 10.2 Webhooks
+
+Events: `invoice.transmitted`, `invoice.transmission_failed`, `invoice.cancelled`, `memo.transmitted`, `memo.transmission_failed`. Signed per SEC-API-6, address checks per SEC-API-7. Payload carries IDs and statuses only; the client fetches details with its key.
+
+### 10.3 Test area
+
+Each client company can have a **sandbox company** (`companies.sandbox_of`), created on demand, with copies of branches, series (separate numbers) and products. Test keys belong to the sandbox, so every existing company filter already keeps test data apart. Sandboxes are bound to the fake BIR (Mode B) or the certification portal, never live (section 8.2).
+
+### 10.4 File upload
+
+`POST /api/uploads` (multipart) → stored with SHA-256 → `import` job. Each row needs a `pos_reference`, so re-uploading the same file issues nothing twice. Every row runs through the same validation, tax engine and issue transaction as the API. The result file (XLSX) lists each row as issued (with serial number) or rejected (with code and message). Limits and file checks per SEC-IN-2.
+
+## 11. Exit, license, configuration (modules 16, 18, 19)
+
+### 11.1 Full export
+
+The `build-export` job writes a ZIP:
+
+- CSV and JSON per table, with a field dictionary.
+- A PDF per issued document, named by serial number.
+- Reports (XLSX, PDF).
+- The audit trail with hash values, so the client can verify the chain itself.
+- Transmission history with BIR references.
+- `manifest.json` with each file's SHA-256 and record counts.
+
+The package is stored encrypted at rest. It downloads over an authenticated link that expires after 7 days (specifications 12.2). Exports work when the company is `read_only`. After exit, the company is set to `read_only` for 90 days, then `closed`. Data is kept for the legal retention period, then deleted with a certificate of deletion (runbook).
+
+### 11.2 License (Mode A)
+
+- License file = JSON `{licenseId, customer, plan, maxBranches, issuedAt, expiresAt}` signed Ed25519 by our license server. The public key is built into the image.
+- `license-check` posts only `{licenseKey, version, installationId}` and receives a renewed signed file. If our server is unreachable, the current file is honoured for 30 days past its last successful check.
+- Lapsed or expired: the company becomes `read_only` (no new documents; viewing and export work). Never a remote kill switch.
+
+### 11.3 Version and settings (module 16)
+
+- Release CI writes `system_settings` keys `software.name`, `software.version`, `software.release_no`, `software.release_date` during deploy, using the migrator credentials. The app user cannot change them.
+- Shown on the login footer, the About panel and every PDF footer (item 10). `GET /api/system/version` serves them.
+- Other settings (thresholds, walk-in text, serial format) are changed by authorized users and audited.
+
+## 12. Audit trail (module 11)
+
+- `audit.append(tx, event)` is the only way to write audit rows. It runs inside the caller's transaction:
+  1. `SELECT last_seq, last_hash FROM audit_chain_heads WHERE company_id=? FOR UPDATE`
+  2. Build the row: `seq = last_seq + 1`, `prev_hash = last_hash`, `row_hash = SHA-256(prev_hash ‖ canonical JSON of the row fields)`
+  3. Insert the row and update the chain head.
+- Before and after values hide encrypted fields (`"tin": "[encrypted]"`) and secrets.
+- Events covered: specifications 9.5 (logins, failed logins, every document action including print and download, master data changes, tax, users, roles, settings, exports, transmissions, backups, restores, version changes), plus API calls by API clients and support grants.
+- Platform events (Mode B staff) use a platform chain (`company_id` null).
+- Anchoring and verification: SEC-AL-3; the auditor screen has "Verify chain" with the result.
+
+## 13. Deployment
+
+### 13.1 Staging and Mode B production (VPS)
+
+- Ubuntu 24.04 LTS + CloudPanel, hardened per SEC-INF. Nginx serves `apps/web/dist` and proxies `/api`, `/v1` (and `/bir/callback` if used) to `127.0.0.1:3000`.
+- PM2 runs `eirs-api` (1 process to start; cluster later after rate limits move to MySQL) and `eirs-worker` (1 process). Each runs as its own Unix user.
+- **Release folders:** `/srv/eirs/releases/<version>`, with `current` as a symlink. Secrets in `/srv/eirs/shared/secrets/` (0600), decrypted from SOPS at deploy.
+- **Deploy** (GitHub Actions, environment approval required):
+  1. Build once in CI; `pnpm deploy --prod` per app; upload the tarball and its attestation.
+  2. On the server: verify the checksum.
+  3. Run a backup.
+  4. Run migrations with `eirs_migrator`.
+  5. Write the version settings.
+  6. Switch the symlink and `pm2 reload`.
+  7. Health check. If it fails, switch the symlink back. A migration that cannot be reversed must be declared in the pull request.
+
+### 13.2 Mode A (client server)
+
+- `docker-compose.yml`:
+  - `proxy` (Nginx with TLS; the client's certificate or a generated one)
+  - `api`
+  - `worker`
+  - `db` (MySQL 8.4, internal network only)
+  - `backup` (binlog copy every 5 minutes, daily encrypted dump to the client's storage)
+- `install.sh`:
+  1. Checks the server (CPU, RAM, disk, Docker version, clock sync).
+  2. Generates all secrets into `.env` (0600) (SEC-MA-2).
+  3. Verifies image signatures (cosign).
+  4. Starts the stack and runs migrations.
+  5. Prints a one-time set-up code for the first admin.
+- `update.sh`: verify signature → backup → pull → migrate → restart → health check → keep the previous image tag for rollback.
+- Minimum server (to confirm by load test): 2 vCPU, 4 GB RAM, 40 GB SSD, fixed public IP (BIR approval of the server address, as reported).
+
+### 13.3 CI/CD workflows (`.github/workflows`)
+
+| Workflow | When | Does |
+|---|---|---|
+| `ci.yml` | Every PR and push to `main` | Install (frozen), lint, type-check, unit tests, integration tests (MySQL service container), route × role tests, separation tests, build, `pnpm audit`, OSV-Scanner, licence check |
+| `security.yml` | Every PR; weekly | CodeQL, gitleaks |
+| `e2e.yml` | Every PR touching web/api; nightly | Playwright against api + web + fake-bir + MySQL |
+| `deploy-staging.yml` | Merge to `main` | Build artifact, deploy to staging, smoke test |
+| `nightly.yml` | Nightly | ZAP baseline on staging, audit-chain verify on staging, dependency scan |
+| `release.yml` | Tag `v*` | Build, SBOM, Docker images (Mode A), Trivy, cosign sign, attestations, GitHub release with notes |
+| `deploy-production.yml` | Manual, approved (Mode B only, after accreditation) | Section 13.1 |
+
+## 14. Testing
+
+| Level | Tool | Covers | Where |
+|---|---|---|---|
+| Unit | Vitest, fast-check | Tax engine, money, serial format, EIS ID, crypto, hash chain, permission matrix, error classification | Every package |
+| Accounting cases | Vitest over `cases/*.json` | Every tax and discount case Accounting signs | tax-engine |
+| Integration | Vitest + supertest + real MySQL (`eirs_test`) | Every endpoint: happy path, validation, permission per role, company separation | api |
+| Concurrency | Vitest, parallel requests | Numbering, POS reference, audit chain under load | api |
+| Database rules | SQL as `eirs_app` | Forbidden UPDATE/DELETE fail; triggers fire | db |
+| BIR scenarios | fake-bir scenarios | Accept, reject per code, timeout, lost reply, duplicate, token expiry, clock error, BIR down then back | worker + adapter |
+| End to end | Playwright | Login with MFA → set-up → issue → PDF → Transmitted; cancel; memo; reports; indicator states | e2e.yml |
+| Security | ZAP, CodeQL, audits, internal pen test, outside VAPT | SEC-xx | Per baseline §7 |
+| Load | k6 | Issue rate and report speed at expected peak; worker throughput | Steps 8, 9 |
+| Restore | Scripts | Restore backup, verify chain and serial continuity, measure RTO/RPO | Steps 8, 9 |
+
+**Test data:** a seed script makes made-up companies, branches, customers (fake TINs in valid format), products and invoices. Real data is never used in tests.
+
+**Performance targets (proposed, to confirm by load test):** issue an invoice p95 under 500 ms; lists p95 under 1 s; 10,000-row report under 30 s (async); dispatcher at least 100 documents per batch every 10 s per company.
+
+## 15. Blocked until BIR answers
+
+| Item | Blocks | Until then |
+|---|---|---|
+| EIS API guide, JSON format | bir-adapter real implementation | Build against fake-bir and `fake-bir-assumptions.md` |
+| EIS unique ID format | Issue step 6 | Generator behind the adapter interface; placeholder format in tests |
+| Invoice fields, titles, serial rules | PDF template, payload, series format | Templates and settings, not hard-coded |
+| VAT-class split | Issue may create several invoices | Flag off; engine supports groups |
+| Cancellation after transmission | Section 7.2 | Both paths built behind a setting |
+| Special-category report formats | Report layouts | Spec 9.3 columns as templates |
+| Offline issuing rules | Indicator wording, deadlines | Issue while offline; deadlines as settings |
+| Mode B credentials (ESP or client) | CredentialResolver | Per-company credentials |
