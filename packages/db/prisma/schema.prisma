@@ -77,6 +77,8 @@ model Company {
   products      Product[]
   taxRates      TaxRate[]
   discountRules DiscountRule[]
+  drafts        InvoiceDraft[]
+  invoices      Invoice[]
 
   @@unique([productionKey], map: "uq_companies_production_key")
   @@index([sandboxOf])
@@ -103,6 +105,8 @@ model Branch {
   company     Company          @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   series      DocumentSeries[]
   memberships UserMembership[]
+  drafts      InvoiceDraft[]
+  invoices    Invoice[]
 
   @@unique([companyId, branchCode])
   @@unique([companyId, id])
@@ -524,10 +528,13 @@ model Customer {
   updatedAt   DateTime         @default(now()) @updatedAt @map("updated_at") @db.DateTime(3)
   updatedBy   String?          @map("updated_by") @db.Char(36)
 
-  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  company  Company        @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  drafts   InvoiceDraft[]
+  invoices Invoice[]
 
   @@unique([companyId, code])
   @@unique([companyId, tinBidx, branchCode])
+  @@unique([companyId, id])
   @@index([companyId, name])
   @@map("customers")
 }
@@ -548,9 +555,12 @@ model Product {
   updatedAt        DateTime     @default(now()) @updatedAt @map("updated_at") @db.DateTime(3)
   updatedBy        String?      @map("updated_by") @db.Char(36)
 
-  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  company      Company            @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  draftItems   InvoiceDraftItem[]
+  invoiceItems InvoiceItem[]
 
   @@unique([companyId, code])
+  @@unique([companyId, id])
   @@index([companyId, description(length: 100)])
   @@map("products")
 }
@@ -592,4 +602,295 @@ model DiscountRule {
 
   @@unique([companyId, category, effectiveFrom])
   @@map("discount_rules")
+}
+
+// ───────── drafts (editable) ─────────
+
+enum DraftStatus {
+  draft
+  issued
+  discarded
+}
+
+model InvoiceDraft {
+  id              String      @id @db.Char(36)
+  companyId       String      @map("company_id") @db.Char(36)
+  branchId        String      @map("branch_id") @db.Char(36)
+  docType         DocType     @default(INVOICE) @map("doc_type")
+  customerId      String?     @map("customer_id") @db.Char(36)
+  buyerName       String?     @map("buyer_name") @db.VarChar(255)
+  buyerAddress    String?     @map("buyer_address") @db.VarChar(500)
+  buyerTinEnc     Bytes?      @map("buyer_tin_enc") @db.VarBinary(512)
+  buyerBranchCode String?     @map("buyer_branch_code") @db.Char(5)
+  notes           String?     @db.VarChar(500)
+  status          DraftStatus @default(draft)
+  invoiceId       String?     @map("invoice_id") @db.Char(36)
+  createdAt       DateTime    @default(now()) @map("created_at") @db.DateTime(3)
+  createdBy       String?     @map("created_by") @db.Char(36)
+  updatedAt       DateTime    @default(now()) @updatedAt @map("updated_at") @db.DateTime(3)
+  updatedBy       String?     @map("updated_by") @db.Char(36)
+
+  company  Company             @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  branch   Branch              @relation(fields: [companyId, branchId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  customer Customer?           @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  items    InvoiceDraftItem[]
+  claims   InvoiceDraftClaim[]
+
+  @@unique([companyId, id])
+  @@index([companyId, status, updatedAt])
+  @@map("invoice_drafts")
+}
+
+model InvoiceDraftItem {
+  id               String  @id @db.Char(36)
+  companyId        String  @map("company_id") @db.Char(36)
+  draftId          String  @map("draft_id") @db.Char(36)
+  lineNo           Int     @map("line_no") @db.SmallInt
+  productId        String? @map("product_id") @db.Char(36)
+  description      String  @db.VarChar(500)
+  unit             String  @db.VarChar(20)
+  qty              Decimal @db.Decimal(18, 4)
+  unitPrice        Decimal @map("unit_price") @db.Decimal(18, 4)
+  priceIncludesVat Boolean @map("price_includes_vat")
+  taxType          TaxType @map("tax_type")
+  lineDiscount     Decimal @default(0) @map("line_discount") @db.Decimal(18, 2)
+
+  draft   InvoiceDraft @relation(fields: [companyId, draftId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  product Product?     @relation(fields: [companyId, productId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([draftId, lineNo])
+  @@map("invoice_draft_items")
+}
+
+/// Only name, ID type and ID number of the discount holder are kept (NPC Circular 2026-02).
+model InvoiceDraftClaim {
+  id            String           @id @db.Char(36)
+  companyId     String           @map("company_id") @db.Char(36)
+  draftId       String           @map("draft_id") @db.Char(36)
+  claimNo       Int              @map("claim_no") @db.SmallInt
+  category      DiscountCategory
+  idType        String           @map("id_type") @db.VarChar(50)
+  idNumberEnc   Bytes            @map("id_number_enc") @db.VarBinary(512)
+  holderNameEnc Bytes            @map("holder_name_enc") @db.VarBinary(1100)
+  childNameEnc  Bytes?           @map("child_name_enc") @db.VarBinary(1100)
+  diners        Int?             @db.SmallInt
+  lineNos       Json             @map("line_nos")
+
+  draft InvoiceDraft @relation(fields: [companyId, draftId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([draftId, claimNo])
+  @@map("invoice_draft_claims")
+}
+
+// ───────── issued documents (insert-only except status columns; triggers and grants) ─────────
+
+enum InvoiceSource {
+  screen
+  api
+  upload
+  replacement
+}
+
+enum DocumentStatus {
+  issued
+  cancelled
+}
+
+model Invoice {
+  id                        String         @id @db.Char(36)
+  companyId                 String         @map("company_id") @db.Char(36)
+  branchId                  String         @map("branch_id") @db.Char(36)
+  docType                   DocType        @map("doc_type")
+  serialNumber              BigInt         @map("serial_number")
+  serialNo                  String         @map("serial_no") @db.VarChar(30)
+  source                    InvoiceSource
+  posReference              String?        @map("pos_reference") @db.VarChar(100)
+  requestHash               Bytes?         @map("request_hash") @db.Binary(32)
+  apiClientId               String?        @map("api_client_id") @db.Char(36)
+  replacesManualInvoiceNo   String?        @map("replaces_manual_invoice_no") @db.VarChar(50)
+  replacesManualInvoiceDate DateTime?      @map("replaces_manual_invoice_date") @db.Date
+  saleAt                    DateTime       @map("sale_at") @db.DateTime(3)
+  issuedAt                  DateTime       @map("issued_at") @db.DateTime(3)
+  referencesInvoiceId       String?        @map("references_invoice_id") @db.Char(36)
+  sellerRegisteredName      String         @map("seller_registered_name") @db.VarChar(255)
+  sellerTradeName           String?        @map("seller_trade_name") @db.VarChar(255)
+  sellerBusinessStyle       String?        @map("seller_business_style") @db.VarChar(255)
+  sellerTin                 String         @map("seller_tin") @db.Char(9)
+  sellerBranchCode          String         @map("seller_branch_code") @db.Char(5)
+  sellerAddress             String         @map("seller_address") @db.VarChar(600)
+  sellerVatRegistered       Boolean        @map("seller_vat_registered")
+  permitNo                  String?        @map("permit_no") @db.VarChar(50)
+  permitDate                DateTime?      @map("permit_date") @db.Date
+  seriesFrom                String         @map("series_from") @db.VarChar(30)
+  seriesTo                  String?        @map("series_to") @db.VarChar(30)
+  customerId                String?        @map("customer_id") @db.Char(36)
+  buyerName                 String?        @map("buyer_name") @db.VarChar(255)
+  buyerAddress              String?        @map("buyer_address") @db.VarChar(500)
+  buyerBranchCode           String?        @map("buyer_branch_code") @db.Char(5)
+  buyerTinEnc               Bytes?         @map("buyer_tin_enc") @db.VarBinary(512)
+  buyerTinBidx              Bytes?         @map("buyer_tin_bidx") @db.Binary(32)
+  notes                     String?        @db.VarChar(500)
+  grossAmount               Decimal        @map("gross_amount") @db.Decimal(18, 2)
+  regularDiscount           Decimal        @map("regular_discount") @db.Decimal(18, 2)
+  specialDiscount           Decimal        @map("special_discount") @db.Decimal(18, 2)
+  vatRemoved                Decimal        @map("vat_removed") @db.Decimal(18, 2)
+  vatableSales              Decimal        @map("vatable_sales") @db.Decimal(18, 2)
+  vatAmount                 Decimal        @map("vat_amount") @db.Decimal(18, 2)
+  vatExemptSales            Decimal        @map("vat_exempt_sales") @db.Decimal(18, 2)
+  zeroRatedSales            Decimal        @map("zero_rated_sales") @db.Decimal(18, 2)
+  totalAmountDue            Decimal        @map("total_amount_due") @db.Decimal(18, 2)
+  vatRate                   Decimal        @map("vat_rate") @db.Decimal(7, 6)
+  contentHash               Bytes          @map("content_hash") @db.Binary(32)
+  softwareVersion           String         @map("software_version") @db.VarChar(20)
+  softwareRelease           String         @map("software_release") @db.VarChar(40)
+  status                    DocumentStatus @default(issued)
+  statusChangedAt           DateTime?      @map("status_changed_at") @db.DateTime(3)
+  statusChangedBy           String?        @map("status_changed_by") @db.Char(36)
+  createdAt                 DateTime       @map("created_at") @db.DateTime(3)
+  createdBy                 String?        @map("created_by") @db.Char(36)
+
+  company  Company                @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  branch   Branch                 @relation(fields: [companyId, branchId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  customer Customer?              @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  items    InvoiceItem[]
+  claims   InvoiceDiscountClaim[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, branchId, docType, serialNumber], map: "uq_invoices_serial")
+  @@unique([companyId, posReference], map: "uq_invoices_pos_reference")
+  @@unique([companyId, branchId, replacesManualInvoiceNo], map: "uq_invoices_manual_replaced")
+  @@index([companyId, issuedAt, id])
+  @@index([companyId, customerId, issuedAt])
+  @@index([companyId, buyerTinBidx])
+  @@map("invoices")
+}
+
+model InvoiceItem {
+  id               String  @id @db.Char(36)
+  companyId        String  @map("company_id") @db.Char(36)
+  invoiceId        String  @map("invoice_id") @db.Char(36)
+  lineNo           Int     @map("line_no") @db.SmallInt
+  productId        String? @map("product_id") @db.Char(36)
+  productCode      String? @map("product_code") @db.VarChar(50)
+  description      String  @db.VarChar(500)
+  unit             String  @db.VarChar(20)
+  qty              Decimal @db.Decimal(18, 4)
+  unitPrice        Decimal @map("unit_price") @db.Decimal(18, 4)
+  priceIncludesVat Boolean @map("price_includes_vat")
+  taxType          TaxType @map("tax_type")
+  lineDiscount     Decimal @map("line_discount") @db.Decimal(18, 2)
+  specialDiscount  Decimal @map("special_discount") @db.Decimal(18, 2)
+  vatableAmount    Decimal @map("vatable_amount") @db.Decimal(18, 2)
+  vatAmount        Decimal @map("vat_amount") @db.Decimal(18, 2)
+  exemptAmount     Decimal @map("exempt_amount") @db.Decimal(18, 2)
+  zeroRatedAmount  Decimal @map("zero_rated_amount") @db.Decimal(18, 2)
+  lineTotal        Decimal @map("line_total") @db.Decimal(18, 2)
+
+  invoice Invoice  @relation(fields: [companyId, invoiceId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  product Product? @relation(fields: [companyId, productId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([invoiceId, lineNo])
+  @@map("invoice_items")
+}
+
+model InvoiceDiscountClaim {
+  id             String           @id @db.Char(36)
+  companyId      String           @map("company_id") @db.Char(36)
+  invoiceId      String           @map("invoice_id") @db.Char(36)
+  claimNo        Int              @map("claim_no") @db.SmallInt
+  category       DiscountCategory
+  idType         String           @map("id_type") @db.VarChar(50)
+  idNumberEnc    Bytes            @map("id_number_enc") @db.VarBinary(512)
+  holderNameEnc  Bytes            @map("holder_name_enc") @db.VarBinary(1100)
+  childNameEnc   Bytes?           @map("child_name_enc") @db.VarBinary(1100)
+  diners         Int?             @db.SmallInt
+  discountAmount Decimal          @map("discount_amount") @db.Decimal(18, 2)
+  grossAmount    Decimal          @map("gross_amount") @db.Decimal(18, 2)
+  vatRemoved     Decimal          @map("vat_removed") @db.Decimal(18, 2)
+  exemptSales    Decimal          @map("exempt_sales") @db.Decimal(18, 2)
+  netAmount      Decimal          @map("net_amount") @db.Decimal(18, 2)
+  lineNos        Json             @map("line_nos")
+  createdAt      DateTime         @map("created_at") @db.DateTime(3)
+
+  invoice Invoice @relation(fields: [companyId, invoiceId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([invoiceId, claimNo])
+  @@index([companyId, category, createdAt])
+  @@map("invoice_discount_claims")
+}
+
+enum DocumentType {
+  invoice
+  memo
+}
+
+/// One per document (unique): the reason and who cancelled it.
+model Cancellation {
+  id           String       @id @db.Char(36)
+  companyId    String       @map("company_id") @db.Char(36)
+  documentType DocumentType @map("document_type")
+  documentId   String       @map("document_id") @db.Char(36)
+  reason       String       @db.VarChar(500)
+  cancelledBy  String       @map("cancelled_by") @db.Char(36)
+  cancelledAt  DateTime     @map("cancelled_at") @db.DateTime(3)
+
+  @@unique([documentType, documentId])
+  @@index([companyId, cancelledAt])
+  @@map("cancellations")
+}
+
+enum EisStatus {
+  pending
+  sending
+  received
+  registered
+  retrying
+  failed_needs_action
+}
+
+/// BIR's e-document: one per invoice or memo per transaction class. Only the status columns change.
+model EisDocument {
+  id                  String       @id @db.Char(36)
+  companyId           String       @map("company_id") @db.Char(36)
+  documentType        DocumentType @map("document_type")
+  documentId          String       @map("document_id") @db.Char(36)
+  transClass          String       @map("trans_class") @db.Char(2)
+  eisUniqueId         String       @unique @map("eis_unique_id") @db.Char(24)
+  originalEisUniqueId String?      @map("original_eis_unique_id") @db.Char(24)
+  salesAmount         Decimal      @map("sales_amount") @db.Decimal(18, 2)
+  vatAmount           Decimal      @map("vat_amount") @db.Decimal(18, 2)
+  totalAmount         Decimal      @map("total_amount") @db.Decimal(18, 2)
+  contentHash         Bytes        @map("content_hash") @db.Binary(32)
+  status              EisStatus    @default(pending)
+  birReference        String?      @map("bir_reference") @db.VarChar(100)
+  receivedAt          DateTime?    @map("received_at") @db.DateTime(3)
+  registeredAt        DateTime?    @map("registered_at") @db.DateTime(3)
+  nextAttemptAt       DateTime?    @map("next_attempt_at") @db.DateTime(3)
+  attempts            Int          @default(0) @db.SmallInt
+  createdAt           DateTime     @map("created_at") @db.DateTime(3)
+
+  @@unique([documentType, documentId, transClass])
+  @@index([companyId, status, nextAttemptAt])
+  @@map("eis_documents")
+}
+
+enum FileKind {
+  pdf
+}
+
+/// Generated files, kept outside any web root and served only through an authorised endpoint.
+model DocumentFile {
+  id              String       @id @db.Char(36)
+  companyId       String       @map("company_id") @db.Char(36)
+  documentType    DocumentType @map("document_type")
+  documentId      String       @map("document_id") @db.Char(36)
+  kind            FileKind
+  path            String       @db.VarChar(255)
+  sha256          Bytes        @db.Binary(32)
+  size            Int
+  softwareVersion String       @map("software_version") @db.VarChar(20)
+  generatedAt     DateTime     @map("generated_at") @db.DateTime(3)
+
+  @@unique([documentType, documentId, kind])
+  @@map("document_files")
 }

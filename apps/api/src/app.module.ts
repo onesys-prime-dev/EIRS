@@ -13,6 +13,11 @@ import { AuthController } from './modules/auth/auth.controller.js';
 import { AuthService } from './modules/auth/auth.service.js';
 import { SessionsService } from './modules/auth/sessions.service.js';
 import { CompanyController } from './modules/company/company.controller.js';
+import { DocumentsService } from './modules/invoices/documents.service.js';
+import { DraftsController } from './modules/invoices/drafts.controller.js';
+import { DraftsService } from './modules/invoices/drafts.service.js';
+import { InvoiceService } from './modules/invoices/invoice.service.js';
+import { InvoicesController } from './modules/invoices/invoices.controller.js';
 import { MeController } from './modules/me/me.controller.js';
 import { SystemController } from './modules/system/system.controller.js';
 import { CustomersController } from './modules/customers/customers.controller.js';
@@ -33,6 +38,8 @@ export const CONTROLLERS = [
   CustomersController,
   ProductsController,
   TaxController,
+  DraftsController,
+  InvoicesController,
 ];
 
 @Module({})
@@ -54,6 +61,9 @@ export class AppModule {
         AuditService,
         TenantDb,
         AuthService,
+        DraftsService,
+        InvoiceService,
+        DocumentsService,
         { provide: APP_GUARD, useClass: AuthGuard },
         { provide: APP_FILTER, useClass: ErrorsFilter },
       ],

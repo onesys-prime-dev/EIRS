@@ -12,6 +12,7 @@
   "dependencies": {
     "@eirs/crypto": "workspace:*",
     "@eirs/db": "workspace:*",
+    "@eirs/documents": "workspace:*",
     "@eirs/shared": "workspace:*",
     "@eirs/tax-engine": "workspace:*",
     "@nestjs/common": "12.6.3",

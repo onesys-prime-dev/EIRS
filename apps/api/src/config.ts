@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { KeyRing } from '@eirs/crypto';
-import { loadEnv, requireEnv } from '@eirs/db';
+import { loadEnv, repoRoot, requireEnv } from '@eirs/db';
 
 /** Application settings, read once at start (security-baseline §4 settings table). */
 export interface AppConfig {
@@ -25,6 +26,8 @@ export interface AppConfig {
   inviteTtlMs: number;
   resetTtlMs: number;
   smtp: { host: string; port: number; from: string; requireTls: boolean };
+  /** Generated documents. Outside every web root; only the API reads them. */
+  documentsDir: string;
   softwareName: string;
   softwareVersion: string;
   release: string;
@@ -80,6 +83,7 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       from: process.env.MAIL_FROM ?? 'eirs@localhost',
       requireTls: production,
     },
+    documentsDir: process.env.DOCUMENT_DIR ?? join(repoRoot, 'var', 'documents'),
     softwareName: 'EIRS',
     softwareVersion: process.env.EIRS_VERSION ?? packageVersion(),
     release: process.env.EIRS_RELEASE ?? 'dev',

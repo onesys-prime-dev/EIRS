@@ -15,6 +15,15 @@ export const SCOPED_MODELS: ReadonlySet<string> = new Set([
   'SupportGrant',
   'Customer',
   'Product',
+  'InvoiceDraft',
+  'InvoiceDraftItem',
+  'InvoiceDraftClaim',
+  'Invoice',
+  'InvoiceItem',
+  'InvoiceDiscountClaim',
+  'Cancellation',
+  'EisDocument',
+  'DocumentFile',
   // Read-only through tenant clients; written by appendAudit() with raw SQL.
   'AuditLog',
 ]);

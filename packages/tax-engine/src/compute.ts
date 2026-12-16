@@ -171,13 +171,19 @@ export function compute(input: TaxInput): TaxResult {
   const claimResults: ClaimResult[] = claims.map((c, claimIndex) => ({
     category: c.category,
     claimIndex,
+    gross: '0.00',
     discount: '0.00',
     vatRemoved: '0.00',
+    exemptSales: '0.00',
+    total: '0.00',
     notApplied: [],
   }));
   const capUsed = claims.map(() => ZERO);
   const claimDiscount = claims.map(() => ZERO);
   const claimVatRemoved = claims.map(() => ZERO);
+  const claimGross = claims.map(() => ZERO);
+  const claimExempt = claims.map(() => ZERO);
+  const claimTotal = claims.map(() => ZERO);
 
   const lines = input.lines.map((line, i) => {
     const p = parseLine(line, i, input.vatRegistered, vatRate);
@@ -224,6 +230,9 @@ export function compute(input: TaxInput): TaxResult {
         capUsed[a.index] = capUsed[a.index]!.plus(special.specialDiscount);
         claimDiscount[a.index] = claimDiscount[a.index]!.plus(special.specialDiscount);
         claimVatRemoved[a.index] = claimVatRemoved[a.index]!.plus(special.vatRemoved);
+        claimGross[a.index] = claimGross[a.index]!.plus(special.gross);
+        claimExempt[a.index] = claimExempt[a.index]!.plus(special.exempt);
+        claimTotal[a.index] = claimTotal[a.index]!.plus(special.total);
       }
       restGross = restGross.minus(gross);
       restPromo = restPromo.minus(promo);
@@ -250,6 +259,9 @@ export function compute(input: TaxInput): TaxResult {
   claimResults.forEach((r, i) => {
     r.discount = money(claimDiscount[i]!);
     r.vatRemoved = money(claimVatRemoved[i]!);
+    r.gross = money(claimGross[i]!);
+    r.exemptSales = money(claimExempt[i]!);
+    r.total = money(claimTotal[i]!);
   });
 
   const total = (k: Exclude<keyof LineResult, 'lineNo'>): Money =>

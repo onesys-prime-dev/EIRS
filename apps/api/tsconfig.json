@@ -12,6 +12,7 @@
     { "path": "../../packages/shared" },
     { "path": "../../packages/db" },
     { "path": "../../packages/crypto" },
-    { "path": "../../packages/tax-engine" }
+    { "path": "../../packages/tax-engine" },
+    { "path": "../../packages/documents" }
   ]
 }

@@ -1,177 +1,28 @@
 /**
- * The screens' API end to end over HTTP against DB_TEST_NAME (Step 1 exit checks): sign-in and
- * two-step, CSRF, session time-out and rotation, lockout, company separation, role permissions,
- * step-up, and the audit chain. All data is made up and uses fresh IDs and emails per run.
+ * The screens' API end to end over HTTP against DB_TEST_NAME (Step 1 and 2 exit checks): sign-in
+ * and two-step, CSRF, session time-out and rotation, lockout, company separation, role
+ * permissions, step-up, the audit chain, master data and tax. All data is made up.
  */
-import 'reflect-metadata';
-import { randomBytes, randomInt } from 'node:crypto';
-import type { AddressInfo } from 'node:net';
-import type { NestExpressApplication } from '@nestjs/platform-express';
-import { generate } from 'otplib';
+import { randomInt } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { KeyRing } from '@eirs/crypto';
-import { createPrismaClient, ensureChainHead, loadEnv, type PrismaClient } from '@eirs/db';
 import { ROLES, uuidv7, type Permission } from '@eirs/shared';
-import { createApp } from './app.js';
-import { loadConfig, type AppConfig } from './config.js';
-import { SESSION_COOKIE } from './common/cookies.js';
-import { MemoryMailer } from './common/mailer.js';
-import { newTotpSecret, sealSecret } from './modules/auth/mfa.js';
-import { hashPassword } from './modules/auth/passwords.js';
 import { listRoutes } from './testing/routes.js';
-
-loadEnv();
-const PASSWORD = 'correct horse battery staple 42';
-const run = randomBytes(4).toString('hex');
-
-let prisma: PrismaClient;
-let app: NestExpressApplication;
-let cfg: AppConfig;
-let base: string;
-const mailer = new MemoryMailer();
-
-interface TestUser {
-  id: string;
-  email: string;
-  secret: string;
-}
-interface TestCompany {
-  id: string;
-  branchId: string;
-  seriesId: string;
-}
-
-// ───────── a tiny HTTP client that keeps the session cookie and CSRF token ─────────
-
-class Client {
-  cookie: string | undefined;
-  csrf: string | undefined;
-
-  async req(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
-    const h: Record<string, string> = { ...headers };
-    if (body !== undefined) h['content-type'] = 'application/json';
-    if (this.cookie) h.cookie = `${SESSION_COOKIE}=${this.cookie}`;
-    if (this.csrf && !('x-csrf-token' in h)) h['x-csrf-token'] = this.csrf;
-    const res = await fetch(base + path, {
-      method,
-      headers: h,
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    for (const c of res.headers.getSetCookie()) {
-      if (!c.startsWith(`${SESSION_COOKIE}=`)) continue;
-      const value = c.slice(SESSION_COOKIE.length + 1).split(';')[0] ?? '';
-      this.cookie = value === '' ? undefined : decodeURIComponent(value);
-    }
-    const text = await res.text();
-    const json = text ? (JSON.parse(text) as Record<string, unknown>) : {};
-    if (typeof json.csrfToken === 'string') this.csrf = json.csrfToken;
-    return { status: res.status, body: json, headers: res.headers };
-  }
-}
-
-/** The current two-step code. */
-function code(u: TestUser): Promise<string> {
-  return generate({ secret: u.secret });
-}
-
-/**
- * The current code, after clearing the user's last used step. Tests sign the same user in many
- * times within one 30-second step; a real user cannot reuse a code (tested on its own below).
- */
-async function fresh(u: TestUser): Promise<string> {
-  await prisma.user.update({ where: { id: u.id }, data: { mfaLastStep: null } });
-  return code(u);
-}
-
-async function signIn(u: TestUser, companyId?: string): Promise<Client> {
-  const c = new Client();
-  const r1 = await c.req('POST', '/api/auth/login', { email: u.email, password: PASSWORD });
-  expect(r1.status).toBe(200);
-  const r2 = await c.req('POST', '/api/auth/mfa', { code: await fresh(u) });
-  expect(r2.status).toBe(200);
-  if (companyId) {
-    const r3 = await c.req('POST', '/api/me/company', { companyId });
-    expect(r3.status).toBe(200);
-  }
-  return c;
-}
-
-// ───────── made-up data ─────────
-
-async function makeCompany(label: string): Promise<TestCompany> {
-  const id = uuidv7();
-  const branchId = uuidv7();
-  const seriesId = uuidv7();
-  await ensureChainHead(prisma, id);
-  await prisma.company.create({
-    data: {
-      id,
-      registeredName: `Test ${label} ${run}`,
-      tin: String(randomInt(100_000_000, 999_999_999)),
-      headOfficeBranchCode: '00000',
-      rdoCode: '050',
-      addressLine: '1 Test St.',
-      city: 'Test City',
-      province: 'Test Province',
-      zip: '1000',
-      vatRegistered: true,
-    },
-  });
-  await prisma.branch.create({
-    data: {
-      id: branchId,
-      companyId: id,
-      branchCode: '00000',
-      name: 'Head office',
-      addressLine: '1 Test St.',
-      city: 'Test City',
-      province: 'Test Province',
-      zip: '1000',
-      isHeadOffice: true,
-    },
-  });
-  await prisma.documentSeries.create({
-    data: {
-      id: seriesId,
-      companyId: id,
-      branchId,
-      docType: 'INVOICE',
-      prefix: 'INV-',
-      padding: 8,
-      startNumber: 1n,
-      nextNumber: 1n,
-    },
-  });
-  return { id, branchId, seriesId };
-}
-
-async function makeUser(
-  label: string,
-  memberships: { companyId: string; role: string }[],
-): Promise<TestUser> {
-  const id = uuidv7();
-  const email = `${label}-${run}@example.test`;
-  const secret = newTotpSecret();
-  await prisma.user.create({
-    data: {
-      id,
-      email,
-      name: `Test ${label}`,
-      status: 'active',
-      passwordHash: await hashPassword(PASSWORD),
-      passwordChangedAt: new Date(),
-      mfaSecret: sealSecret(cfg.fieldKeys, id, secret),
-      mfaEnabledAt: new Date(),
-    },
-  });
-  for (const m of memberships) {
-    const role = await prisma.role.findUniqueOrThrow({ where: { code: m.role } });
-    await prisma.userMembership.create({
-      data: { id: uuidv7(), userId: id, companyId: m.companyId, roleId: role.id },
-    });
-  }
-  return { id, email, secret };
-}
+import {
+  Client,
+  code,
+  fresh,
+  mailer,
+  makeCompany,
+  makeUser,
+  PASSWORD,
+  prisma,
+  run,
+  signIn,
+  startApp,
+  stopApp,
+  type TestCompany,
+  type TestUser,
+} from './testing/harness.js';
 
 let A: TestCompany;
 let B: TestCompany;
@@ -183,20 +34,7 @@ let lockMe: TestUser;
 let twoCo: TestUser;
 
 beforeAll(async () => {
-  cfg = loadConfig({
-    // Test-only keys: nothing from a real installation is used here.
-    fieldKeys: KeyRing.fromEnv(randomBytes(32).toString('base64')),
-    blindIndexKey: randomBytes(32),
-    pepper: randomBytes(32),
-    appOrigin: 'http://localhost:5173',
-    loginPerIpPerMinute: 1000,
-    mfaPerUserPer5Min: 1000,
-  });
-  prisma = createPrismaClient({
-    role: 'app',
-    database: process.env.DB_TEST_NAME,
-    connectionLimit: 5,
-  });
+  await startApp();
   A = await makeCompany('A');
   B = await makeCompany('B');
   adminA = await makeUser('admin-a', [{ companyId: A.id, role: 'client_admin' }]);
@@ -207,16 +45,9 @@ beforeAll(async () => {
     { companyId: A.id, role: 'accountant' },
     { companyId: B.id, role: 'auditor' },
   ]);
-
-  app = await createApp({ config: cfg, prisma, mailer });
-  await app.listen(0, '127.0.0.1');
-  base = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}`;
 });
 
-afterAll(async () => {
-  await app?.close();
-  await prisma?.$disconnect();
-});
+afterAll(stopApp);
 
 // ───────── tests ─────────
 

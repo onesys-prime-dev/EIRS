@@ -22,6 +22,8 @@ Every package added to the project is listed here with its purpose and who appro
 | `react-router` | 8.5.3 | web | Screen routes | Proposed (Step 1) |
 | `@tanstack/react-query` | 5.108.7 | web | Server data cache and refresh | Proposed (Step 1) |
 | `react-hook-form`, `@hookform/resolvers` | 7.93.0, 7.0.12 | web | Forms validated with the same zod rules as the API | Proposed (Step 1) |
+| `pdfkit` | 0.21.0 | documents | Draws invoice PDFs; no headless browser | Proposed (Step 3) |
+| `dejavu-fonts-ttf` | 2.37.3 | documents | Unicode font embedded in PDFs, so names print correctly (exception E-3) | Proposed (Step 3) |
 | `qrcode` | 1.5.4 | web | Draws the authenticator set-up QR code in the browser, so the secret never goes to a third-party service | Proposed (Step 1) |
 
 ## Development and build
@@ -40,6 +42,7 @@ Every package added to the project is listed here with its purpose and who appro
 | `fast-check` | 4.11.0 | root | Property-based tests (money, tax) | Proposed (Step 0) |
 | `tsx` | 4.23.15 | root | Runs TypeScript scripts (seed, admin) | Proposed (Step 0) |
 | `@types/express`, `@types/nodemailer` | 5.0.6, 8.0.2 | api | Types | Proposed (Step 1) |
+| `@types/pdfkit` | 0.17.7 | documents | Types | Proposed (Step 3) |
 | `vite`, `@vitejs/plugin-react` | 8.4.2, 6.3.1 | web | Dev server and build of the screens to static files | Proposed (Step 1) |
 | `tailwindcss`, `@tailwindcss/vite` | 4.3.5 | web | Styles, built to one CSS file (no inline styles at run time) | Proposed (Step 1) |
 | `@types/react`, `@types/react-dom`, `@types/qrcode` | 19.3.3, 19.3.0, 1.5.6 | web | Types | Proposed (Step 1) |
@@ -52,3 +55,6 @@ Install scripts allowed (`allowBuilds` in `pnpm-workspace.yaml`): `prisma`, `@pr
 |---|---|---|---|
 | E-1 | `trustPolicyExclude: prisma@7.10.1` | The `prisma` CLI 7.10.x was published by Prisma's own bot account without provenance, while 7.9.x had it, so pnpm's `no-downgrade` trust policy refuses it. Every runtime Prisma package of 7.10.1 (client, adapter, engines, config) has provenance. Going back to 7.9.1 would bring `mariadb` 3.4.5, which has high-severity advisories. The CLI runs only on developer PCs, in CI and at deploy, never in the running app | A Prisma 7 CLI release with provenance is available |
 | E-2 | `overrides: effect@<3.22.1 → 3.22.6` | `@prisma/config` 7.10.1 pins `effect` 3.20.0, affected by GHSA-7589-6fvf-x4pw (ReDoS). 3.22.6 is the same major version. Only the config loader uses it, on our own config file | `@prisma/config` depends on a fixed `effect` |
+| E-3 | Licence: `dejavu-fonts-ttf` 2.37.3 (reported as "Unknown") | The font embedded in invoice PDFs. Bitstream Vera licence with public-domain changes: free to embed and ship, not to be sold on its own. **Needs sign-off** | A font with a standard SPDX licence replaces it |
+| E-4 | Licence: `mariadb` 3.5.4 is LGPL-2.1-or-later | The MySQL driver Prisma 7 uses; it runs in the app. Used unmodified as a separate package, which LGPL allows. Installed copies given to clients (Mode A) must include its licence and let the library be replaced. Found on 16 December 2026, when the licence check was fixed to cover every workspace. **Needs sign-off** | Prisma offers a MySQL driver under a permissive licence |
+| E-5 | Licence: `elkjs` 0.11.1 is EPL-2.0 | Comes with Prisma Studio inside the `prisma` CLI. Developer tool only; leave it out of release images. **Needs sign-off** | Prisma drops it |

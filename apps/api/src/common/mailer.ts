@@ -2,8 +2,15 @@ import { createTransport, type Transporter } from 'nodemailer';
 import type { AppConfig } from '../config.js';
 import { logger } from './logger.js';
 
+export interface Attachment {
+  filename: string;
+  content: Buffer;
+  contentType: string;
+}
+
 export interface Mailer {
-  send(to: string, subject: string, text: string): Promise<void>;
+  /** False when the message could not be handed to the mail server. */
+  send(to: string, subject: string, text: string, attachments?: Attachment[]): Promise<boolean>;
 }
 
 /** SMTP mailer (Mailpit on developer PCs). Failures are logged, never shown to the user. */
@@ -15,14 +22,16 @@ export function createMailer(cfg: AppConfig): Mailer {
     requireTLS: cfg.smtp.requireTls,
   });
   return {
-    async send(to, subject, text) {
+    async send(to, subject, text, attachments) {
       try {
-        await t.sendMail({ from: cfg.smtp.from, to, subject, text });
+        await t.sendMail({ from: cfg.smtp.from, to, subject, text, attachments });
+        return true;
       } catch (e) {
         logger.error(
           { event: 'mail_failed', subject, err: e instanceof Error ? e.message : String(e) },
           'mail',
         );
+        return false;
       }
     },
   };
@@ -30,9 +39,9 @@ export function createMailer(cfg: AppConfig): Mailer {
 
 /** Collects mail in memory (tests). */
 export class MemoryMailer implements Mailer {
-  readonly sent: { to: string; subject: string; text: string }[] = [];
-  send(to: string, subject: string, text: string): Promise<void> {
-    this.sent.push({ to, subject, text });
-    return Promise.resolve();
+  readonly sent: { to: string; subject: string; text: string; attachments?: Attachment[] }[] = [];
+  send(to: string, subject: string, text: string, attachments?: Attachment[]): Promise<boolean> {
+    this.sent.push({ to, subject, text, attachments });
+    return Promise.resolve(true);
   }
 }

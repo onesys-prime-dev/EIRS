@@ -1,2 +1,3 @@
-// Built in a later step (execution-plan §3). Kept as a workspace from Step 0 (S0.5).
-export {};
+/** Printed documents: the invoice PDF now; memos and reports in later steps. */
+export * from './invoice-pdf.js';
+export * from './format.js';

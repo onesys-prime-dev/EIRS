@@ -44,3 +44,19 @@ GRANT SELECT, INSERT, UPDATE ON {{db}}.products TO {{app}};
 GRANT SELECT, INSERT ON {{db}}.tax_rates TO {{app}};
 GRANT SELECT, INSERT ON {{db}}.discount_rules TO {{app}};
 GRANT UPDATE (active, approved_by, approved_at) ON {{db}}.discount_rules TO {{app}};
+
+-- Drafts: editable. A discarded draft stays; its lines and claims are replaced on each save.
+GRANT SELECT, INSERT, UPDATE ON {{db}}.invoice_drafts TO {{app}};
+GRANT SELECT, INSERT, DELETE ON {{db}}.invoice_draft_items TO {{app}};
+GRANT SELECT, INSERT, DELETE ON {{db}}.invoice_draft_claims TO {{app}};
+
+-- Issued documents: insert-only. Only the status columns named here can be updated.
+GRANT SELECT, INSERT ON {{db}}.invoices TO {{app}};
+GRANT UPDATE (status, status_changed_at, status_changed_by) ON {{db}}.invoices TO {{app}};
+GRANT SELECT, INSERT ON {{db}}.invoice_items TO {{app}};
+GRANT SELECT, INSERT ON {{db}}.invoice_discount_claims TO {{app}};
+GRANT SELECT, INSERT ON {{db}}.cancellations TO {{app}};
+GRANT SELECT, INSERT ON {{db}}.eis_documents TO {{app}};
+GRANT UPDATE (status, bir_reference, received_at, registered_at, next_attempt_at, attempts)
+  ON {{db}}.eis_documents TO {{app}};
+GRANT SELECT, INSERT ON {{db}}.document_files TO {{app}};

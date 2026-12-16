@@ -72,8 +72,14 @@ export interface Totals {
 export interface ClaimResult {
   category: DiscountCategory;
   claimIndex: number;
+  /** The claimant's share of the price, before the discount, on lines where it applied. */
+  gross: string;
   discount: string;
   vatRemoved: string;
+  /** VAT-exempt sales under this claim, after the discount. */
+  exemptSales: string;
+  /** What the claimant's share comes to. */
+  total: string;
   /** Lines where the claim did not apply, and why. */
   notApplied: {
     lineNo: number;

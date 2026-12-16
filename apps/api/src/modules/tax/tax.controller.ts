@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post } from '@nestjs/common';
 import { z } from 'zod';
-import { auditView, type DiscountRule as RuleRow, type TaxRate } from '@eirs/db';
+import { auditView, type DiscountRule as RuleRow } from '@eirs/db';
 import {
   AppError,
   DISCOUNT_CATEGORIES,
@@ -18,18 +18,16 @@ import {
 import {
   compute,
   pickDiscountRows,
-  pickDiscountRules,
   pickVatRate,
   TaxInputError,
-  type DiscountRuleRow,
   type TaxLine,
-  type VatRateRow,
 } from '@eirs/tax-engine';
 import { AuditService } from '../../common/audit.service.js';
 import { auth, companyId } from '../../common/context.js';
 import { RequirePermission } from '../../common/decorators.js';
 import { TenantDb } from '../../common/tenant-db.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
+import { day, loadTaxContext, rateRow, ruleRow } from './tax-context.js';
 
 const IdParam = z.object({ id: z.uuid() }).strict();
 const IsoDate = z.iso.date();
@@ -63,6 +61,7 @@ const PreviewLine = z.union([
     .object({
       productId: z.uuid(),
       qty: Qty,
+      unitPrice: Qty.optional(),
       lineDiscount: z.string().regex(moneyPattern).optional(),
     })
     .strict(),
@@ -96,26 +95,7 @@ const PreviewBody = z
   })
   .strict();
 
-const day = (d: Date) => d.toISOString().slice(0, 10);
 const toDate = (s: string) => new Date(`${s}T00:00:00Z`);
-
-const rateRow = (r: TaxRate): VatRateRow => ({
-  companyId: r.companyId,
-  vatRate: r.vatRate.toString(),
-  effectiveFrom: day(r.effectiveFrom),
-});
-
-const ruleRow = (r: RuleRow): DiscountRuleRow => ({
-  companyId: r.companyId,
-  category: r.category,
-  rate: r.rate.toString(),
-  vatExempt: r.vatExempt,
-  eligibleFlag: r.eligibleFlag as ProductFlag,
-  excludedFlags: r.excludedFlags as ProductFlag[],
-  capAmount: r.capAmount === null ? null : r.capAmount.toString(),
-  effectiveFrom: day(r.effectiveFrom),
-  active: r.active,
-});
 
 function ruleView(r: RuleRow) {
   return {
@@ -312,14 +292,11 @@ export class TaxController {
   async preview(@Body(new ZodPipe(PreviewBody)) b: z.infer<typeof PreviewBody>) {
     const db = this.tdb.get();
     const date = b.date ?? manilaDate();
-    const [company, rates, rules] = await Promise.all([
+    const [company, tax] = await Promise.all([
       db.company.findUniqueOrThrow({ where: { id: companyId() } }),
-      db.taxRate.findMany(),
-      db.discountRule.findMany({ where: { active: true } }),
+      loadTaxContext(db, date),
     ]);
-    const vatRate = pickVatRate(rates.map(rateRow), date);
-    if (vatRate === null)
-      throw new AppError('VALIDATION_FAILED', 'date', 'No VAT rate applies on this date.');
+    const { vatRate } = tax;
 
     const ids = b.lines.flatMap((l) => ('productId' in l ? [l.productId] : []));
     const products = new Map(
@@ -335,13 +312,12 @@ export class TaxController {
       return {
         qty: l.qty,
         lineDiscount: l.lineDiscount,
-        unitPrice: p.unitPrice.toString(),
+        unitPrice: l.unitPrice ?? p.unitPrice.toString(),
         priceIncludesVat: p.priceIncludesVat,
         taxType: p.taxType,
         flags: p.discountFlags as ProductFlag[],
       };
     });
-    const applicable = pickDiscountRules(rules.map(ruleRow), date);
     try {
       return {
         date,
@@ -352,7 +328,7 @@ export class TaxController {
           vatRate,
           lines,
           claims: b.claims,
-          rules: applicable,
+          rules: tax.rules,
         }),
       };
     } catch (e) {
