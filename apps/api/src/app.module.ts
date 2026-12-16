@@ -26,6 +26,8 @@ import { MeController } from './modules/me/me.controller.js';
 import { SystemController } from './modules/system/system.controller.js';
 import { CustomersController } from './modules/customers/customers.controller.js';
 import { ProductsController } from './modules/products/products.controller.js';
+import { DashboardController } from './modules/reports/dashboard.controller.js';
+import { ReportsController } from './modules/reports/reports.controller.js';
 import { TaxController } from './modules/tax/tax.controller.js';
 import { RolesController } from './modules/users/roles.controller.js';
 import { UsersController } from './modules/users/users.controller.js';
@@ -47,6 +49,8 @@ export const CONTROLLERS = [
   ReplacementsController,
   MemosController,
   SalesController,
+  ReportsController,
+  DashboardController,
 ];
 
 @Module({})
