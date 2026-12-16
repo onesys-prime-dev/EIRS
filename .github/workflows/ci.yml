@@ -34,7 +34,7 @@ jobs:
       - run: pnpm run typecheck
       - run: pnpm run test
       - run: pnpm audit --audit-level high
-      - run: pnpm licenses list --json | node deploy/ci/check-licenses.mjs
+      - run: pnpm -r licenses list --json | node deploy/ci/check-licenses.mjs
 
   database:
     name: Migrations, grants and database locks
