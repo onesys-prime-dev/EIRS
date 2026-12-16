@@ -111,6 +111,8 @@ export interface Me {
     companyId: string;
     companyName: string;
     accessMode: string;
+    /** The test company: nothing made in it is a real document. */
+    sandbox: boolean;
     role: string;
     branchId: string | null;
   }[];
@@ -511,6 +513,88 @@ export interface Dashboard {
     totalAmountDue: string;
     status: 'issued' | 'cancelled';
   }[];
+}
+
+export interface ApiKeyRow {
+  id: string;
+  branchId: string;
+  name: string;
+  keyId: string;
+  secretLast4: string;
+  environment: 'test' | 'live';
+  actions: string[];
+  ipAllowlist: string[];
+  rateLimitPerMin: number;
+  expiresAt: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+}
+
+export interface SandboxInfo {
+  isSandbox: boolean;
+  sandbox: { companyId: string; name: string } | null;
+}
+
+export interface WebhookRow {
+  id: string;
+  url: string;
+  events: string[];
+  allowPrivateNetwork: boolean;
+  status: 'active' | 'disabled';
+}
+
+export interface DeliveryRow {
+  id: string;
+  eventType: string;
+  status: 'pending' | 'delivered' | 'failed';
+  attempts: number;
+  responseStatus: number | null;
+  createdAt: string;
+  deliveredAt: string | null;
+}
+
+export interface UploadJob {
+  id: string;
+  originalName: string;
+  status: 'queued' | 'processing' | 'done' | 'failed';
+  rowsTotal: number;
+  rowsIssued: number;
+  rowsRejected: number;
+  createdAt: string;
+}
+
+export interface UploadDetail extends UploadJob {
+  rows: {
+    rowNo: number;
+    posReference: string;
+    status: 'pending' | 'issued' | 'duplicate' | 'rejected';
+    invoiceId: string | null;
+    serialNo: string | null;
+    errorCode: string | null;
+    errorMessage: string | null;
+  }[];
+}
+
+/** Sends a file as the request body. */
+export async function uploadFile<T>(path: string, file: Blob): Promise<T> {
+  const headers: Record<string, string> = { 'content-type': 'application/octet-stream' };
+  const csrf = sessionStorage.getItem(CSRF_KEY);
+  if (csrf) headers['x-csrf-token'] = csrf;
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method: 'POST',
+      headers,
+      body: file,
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
+  } catch {
+    throw new ApiError(0, 'NETWORK', 'Cannot send the file. It may be larger than 10 MB.');
+  }
+  const data: unknown = await res.json().catch(() => undefined);
+  if (!res.ok) throw errorFrom(res.status, data);
+  return data as T;
 }
 
 /** Fetches a file and hands it to the browser to save; an error is shown, not saved. */

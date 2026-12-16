@@ -38,7 +38,7 @@ export async function notifyExpiringKeys(
           user.email,
           `API key "${key.name}" expires on ${manilaDate(key.expiresAt)}`,
           `The API key "${key.name}" (${key.keyId}) of ${key.company.registeredName} stops working on ${manilaDate(key.expiresAt)}.\n\n` +
-            `Rotate it before then under API keys: ${appOrigin}/api-keys\n` +
+            `Rotate it before then under API keys: ${appOrigin}/settings/api\n` +
             'The old key keeps working for a while after a rotation, so the POS can be changed over.',
         )) || delivered;
     }

@@ -193,8 +193,8 @@ export class ImportRunner implements OnApplicationBootstrap, OnApplicationShutdo
       return { status: repeated ? 'duplicate' : 'issued', invoiceId: id };
     } catch (e) {
       if (e instanceof AppError) {
-        const message = e.field ? `${e.field}: ${e.message}` : e.message;
-        return { status: 'rejected', errorCode: e.code, errorMessage: message.slice(0, 500) };
+        // The message alone: the API's field names mean nothing to someone with a spreadsheet.
+        return { status: 'rejected', errorCode: e.code, errorMessage: e.message.slice(0, 500) };
       }
       logger.error({ jobId: job.id, err: String(e) }, 'import row failed');
       return { status: 'rejected', errorCode: 'INTERNAL', errorMessage: ERRORS.INTERNAL.message };

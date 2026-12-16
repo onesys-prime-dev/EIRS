@@ -259,6 +259,69 @@ export function useStepUp() {
   return { withStepUp, stepUpDialog: dialog };
 }
 
+/**
+ * For a page whose content itself needs step-up: says so, and confirms on request. Other errors
+ * are shown as usual.
+ */
+export function StepUpGate({ error, retry }: { error: unknown; retry: () => Promise<unknown> }) {
+  const { withStepUp, stepUpDialog } = useStepUp();
+  const [failed, setFailed] = useState<unknown>(null);
+  if (!(error instanceof ApiError) || error.code !== 'AUTH_STEP_UP_REQUIRED') {
+    return <ErrorBox error={error} />;
+  }
+  return (
+    <Card className="mb-3">
+      <p className="mb-2 text-sm">Confirm your password and code to see and change this page.</p>
+      <Button
+        onClick={() => {
+          setFailed(null);
+          // The first try fails as before, which opens the dialog; after it, the page loads.
+          let first = true;
+          void withStepUp(async () => {
+            if (first) {
+              first = false;
+              throw error;
+            }
+            await retry();
+          }).catch(setFailed);
+        }}
+      >
+        Confirm it is you
+      </Button>
+      <ErrorBox error={failed} />
+      {stepUpDialog}
+    </Card>
+  );
+}
+
+/** A secret the server will never send again. */
+export function ShownOnce({ value, onClose }: { value: string | null; onClose: () => void }) {
+  const [copied, setCopied] = useState(false);
+  const done = () => {
+    setCopied(false);
+    onClose();
+  };
+  return (
+    <Dialog open={value !== null} title="Copy it now" onClose={done}>
+      <p className="text-sm">
+        This is shown only once. Put it straight into the system that will use it.
+      </p>
+      <code className="rounded bg-slate-100 p-2 text-sm break-all">{value}</code>
+      <div className="flex justify-end gap-2">
+        <Button
+          variant="secondary"
+          onClick={() => {
+            void navigator.clipboard.writeText(value ?? '').then(() => setCopied(true));
+          }}
+        >
+          {copied ? 'Copied' : 'Copy'}
+        </Button>
+        <Button onClick={done}>Done</Button>
+      </div>
+    </Dialog>
+  );
+}
+
 function StepUpDialog({
   open,
   onDone,

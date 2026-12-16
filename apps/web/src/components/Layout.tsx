@@ -95,6 +95,14 @@ export function Layout() {
 
   return (
     <div className="flex min-h-screen flex-col">
+      {data.memberships.find((m) => m.companyId === data.activeCompanyId)?.sandbox && (
+        <p
+          role="note"
+          className="bg-red-700 px-4 py-1 text-center text-sm font-semibold text-white"
+        >
+          TEST AREA: nothing made here is a real invoice.
+        </p>
+      )}
       <header className="flex flex-wrap items-center gap-4 border-b border-slate-200 bg-white px-4 py-2">
         <span className="font-semibold">EIRS</span>
         {data.memberships.length > 1 ? (
@@ -141,6 +149,7 @@ export function Layout() {
           {can('invoice.replace_manual') && <NavItem to="/replacements">Replacements</NavItem>}
           {can('sales.view') && <NavItem to="/sales">Sales</NavItem>}
           {can('report.view') && <NavItem to="/reports">Reports</NavItem>}
+          {can('upload.create') && <NavItem to="/uploads">Upload sales</NavItem>}
           {can('customer.view') && <NavItem to="/customers">Customers</NavItem>}
           {can('product.view') && <NavItem to="/products">Products</NavItem>}
           {can('audit.view') && <NavItem to="/audit">Audit trail</NavItem>}
@@ -156,6 +165,8 @@ export function Layout() {
           )}
           {can('tax.view') && <NavItem to="/settings/tax">Tax</NavItem>}
           {can('user.view') && <NavItem to="/settings/users">Users and roles</NavItem>}
+          {can('apikey.manage') && <NavItem to="/settings/api">API keys</NavItem>}
+          {can('webhook.manage') && <NavItem to="/settings/webhooks">Webhooks</NavItem>}
         </nav>
         <main className="min-w-0 flex-1 p-6">
           <Outlet />

@@ -120,6 +120,20 @@ export function readRows(sheet: Sheet): FileRow[] {
   });
 }
 
+/** The API's field names, as the file's column headings. */
+const COLUMN_OF: Record<string, Column> = {
+  posReference: 'pos_reference',
+  soldAt: 'sale_date',
+  productCode: 'product_code',
+  qty: 'qty',
+  unitPrice: 'unit_price',
+  lineDiscount: 'line_discount',
+  name: 'buyer_name',
+  address: 'buyer_address',
+  tin: 'buyer_tin',
+  totalAmountDue: 'expected_total',
+};
+
 /** One invoice from its rows, or what is wrong with it. */
 export function buildSale(rows: readonly RowValues[]): UploadedSale | { problem: string } {
   const shared: RowValues = {};
@@ -150,7 +164,8 @@ export function buildSale(rows: readonly RowValues[]): UploadedSale | { problem:
   });
   if (!parsed.success) {
     const issue = parsed.error.issues[0]!;
-    return { problem: `${issue.path.join('.')}: ${issue.message}` };
+    const field = String(issue.path.at(-1) ?? '');
+    return { problem: `${COLUMN_OF[field] ?? issue.path.join('.')}: ${issue.message}` };
   }
   return parsed.data;
 }

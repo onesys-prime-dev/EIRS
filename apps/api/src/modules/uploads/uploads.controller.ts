@@ -13,6 +13,7 @@ import { RequirePermission } from '../../common/decorators.js';
 import { TenantDb } from '../../common/tenant-db.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { CONFIG, type AppConfig } from '../../config.js';
+import { branchOptions } from '../invoices/drafts.controller.js';
 import { IdParam } from '../invoices/invoice.schema.js';
 import { manilaStamp } from '../reports/definitions.js';
 import { ImportRunner } from './import-runner.service.js';
@@ -170,6 +171,13 @@ export class UploadsController {
       take: 50,
     });
     return jobs.map(({ fileSha256: _sha, companyId: _company, ...job }) => job);
+  }
+
+  /** The branches this user may upload for. Declared before :id. */
+  @Get('options')
+  @RequirePermission('upload.create')
+  options() {
+    return branchOptions(this.tdb.get(), auth().branchId);
   }
 
   @Get(':id')

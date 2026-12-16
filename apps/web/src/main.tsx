@@ -19,6 +19,7 @@ import { CustomersPage } from './pages/customers';
 import { DashboardPage } from './pages/dashboard';
 import { InvoiceEditorPage, ReplacementEditorPage } from './pages/invoice-editor';
 import { InvoiceViewPage } from './pages/invoice-view';
+import { ApiKeysPage, WebhooksPage } from './pages/integration';
 import { InvoicesPage } from './pages/invoices';
 import { MePage } from './pages/me';
 import { MemosPage, MemoViewPage, NewMemoPage } from './pages/memos';
@@ -27,6 +28,7 @@ import { ReportsPage } from './pages/reports';
 import { SalesPage } from './pages/sales';
 import { ProductsPage } from './pages/products';
 import { TaxPage } from './pages/tax';
+import { UploadsPage } from './pages/uploads';
 import { UsersPage } from './pages/users';
 import { RequireCompany, RequirePermission, RequireSession } from './session';
 import './index.css';
@@ -141,6 +143,18 @@ const router = createBrowserRouter([
                   {
                     element: <RequirePermission permission="user.view" />,
                     children: [{ path: '/settings/users', element: <UsersPage /> }],
+                  },
+                  {
+                    element: <RequirePermission permission="upload.create" />,
+                    children: [{ path: '/uploads', element: <UploadsPage /> }],
+                  },
+                  {
+                    element: <RequirePermission permission="apikey.manage" />,
+                    children: [{ path: '/settings/api', element: <ApiKeysPage /> }],
+                  },
+                  {
+                    element: <RequirePermission permission="webhook.manage" />,
+                    children: [{ path: '/settings/webhooks', element: <WebhooksPage /> }],
                   },
                   { path: '*', element: <NotFound /> },
                 ],
