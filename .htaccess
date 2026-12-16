@@ -1,0 +1,4 @@
+# EIRS is a Node.js app. Apache (Laragon) must never serve this folder:
+# it holds .env, keys/ and the source code. In development open
+# http://localhost:5173 (screens) and http://localhost:3000 (API).
+Require all denied

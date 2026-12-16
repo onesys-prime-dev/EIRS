@@ -41,7 +41,7 @@ Local development on Windows with Laragon. Made-up data only: production data is
    node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"   # FIELD_ENCRYPTION_KEY
    ```
 
-7. `pnpm install`, then `pnpm dev`.
+7. Clone into `C:\laragon\www\eirs`, then `pnpm install` and `pnpm dev`. After moving the folder, delete `node_modules` and run `pnpm install` again.
 
 ## Local addresses
 
@@ -55,6 +55,6 @@ Local development on Windows with Laragon. Made-up data only: production data is
 
 ## Rules
 
-- Keep this folder outside `C:\laragon\www` (Laragon publishes every folder there as a website).
+- The repo lives in `C:\laragon\www\eirs`. Laragon publishes every folder in `www` as a website, so the `.htaccess` file blocks all web access to this folder. Never delete it; check that http://eirs.test/.env shows 403 Forbidden.
 - Never commit `.env` or `keys/`. Real BIR and client keys never go on a developer PC.
 - `.env` on a developer PC always points BIR_BASE_URL at the fake BIR server.
