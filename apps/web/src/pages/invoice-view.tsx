@@ -1,8 +1,9 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { DISCOUNT_CATEGORY_NAMES } from '@eirs/shared';
 import { get, post, type Invoice } from '../api';
+import { CancelDialog } from '../components/cancel-dialog';
 import {
   Button,
   Card,
@@ -63,56 +64,10 @@ function EmailDialog({ id, open, onClose }: { id: string; open: boolean; onClose
   );
 }
 
-function CancelDialog({ id, open, onClose }: { id: string; open: boolean; onClose: () => void }) {
-  const qc = useQueryClient();
-  const [reason, setReason] = useState('');
-  const [error, setError] = useState<unknown>(null);
-  const [busy, setBusy] = useState(false);
-  const close = () => {
-    setReason('');
-    setError(null);
-    onClose();
-  };
-  return (
-    <Dialog open={open} title="Cancel this invoice?" onClose={close}>
-      <form
-        className="grid gap-3"
-        onSubmit={(ev) => {
-          ev.preventDefault();
-          setBusy(true);
-          setError(null);
-          post(`/api/invoices/${id}/cancel`, { reason })
-            .then(async () => {
-              await qc.invalidateQueries({ queryKey: ['invoice', id] });
-              await qc.invalidateQueries({ queryKey: ['invoices'] });
-              close();
-            })
-            .catch(setError)
-            .finally(() => setBusy(false));
-        }}
-      >
-        <p className="text-sm">
-          The number stays used and the invoice stays on record, marked cancelled. This cannot be
-          undone.
-        </p>
-        <Field label="Reason" required value={reason} onChange={(e) => setReason(e.target.value)} />
-        <ErrorBox error={error} />
-        <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={close}>
-            Keep the invoice
-          </Button>
-          <Button type="submit" variant="danger" disabled={busy}>
-            Cancel the invoice
-          </Button>
-        </div>
-      </form>
-    </Dialog>
-  );
-}
-
 export function InvoiceViewPage() {
   const { id = '' } = useParams();
   const can = useCan();
+  const navigate = useNavigate();
   const [dialog, setDialog] = useState<'email' | 'cancel' | null>(null);
   const q = useQuery({
     queryKey: ['invoice', id],
@@ -121,6 +76,7 @@ export function InvoiceViewPage() {
   const v = q.data;
   if (!v) return <ErrorBox error={q.error} />;
   const issued = v.status === 'issued';
+  const creditable = v.lines.some((l) => l.remainingTotal !== '0.00');
 
   return (
     <>
@@ -139,6 +95,21 @@ export function InvoiceViewPage() {
             {can('document.download') && issued && v.unchanged && (
               <Button variant="secondary" onClick={() => setDialog('email')}>
                 Email
+              </Button>
+            )}
+            {can('invoice.create') && issued && (
+              <Button
+                variant="secondary"
+                onClick={() =>
+                  void navigate(`/invoices/new?references=${v.id}&serial=${v.serialNo}`)
+                }
+              >
+                Add charges
+              </Button>
+            )}
+            {can('memo.issue') && issued && creditable && v.unchanged && (
+              <Button variant="secondary" onClick={() => void navigate(`/invoices/${v.id}/memo`)}>
+                Credit memo
               </Button>
             )}
             {can('invoice.cancel') && issued && (
@@ -160,6 +131,21 @@ export function InvoiceViewPage() {
       {v.cancellation && (
         <p role="status" className="mb-3 rounded border border-red-300 bg-red-50 px-3 py-2 text-sm">
           Cancelled {formatDateTime(v.cancellation.cancelledAt)}: {v.cancellation.reason}
+        </p>
+      )}
+
+      {v.replaces && (
+        <p className="mb-3 text-sm">
+          Replaces manual invoice {v.replaces.number} dated {v.replaces.date}.
+        </p>
+      )}
+      {v.additionTo && (
+        <p className="mb-3 text-sm">
+          Additional charges to invoice{' '}
+          <Link className="text-blue-700 underline" to={`/invoices/${v.additionTo.id}`}>
+            {v.additionTo.serialNo}
+          </Link>
+          .
         </p>
       )}
 
@@ -234,6 +220,23 @@ export function InvoiceViewPage() {
           </Card>
         )}
 
+        {v.memos.length > 0 && (
+          <Card>
+            <h2 className="mb-2 font-semibold">Credit memos</h2>
+            <ul className="text-sm">
+              {v.memos.map((m) => (
+                <li key={m.id}>
+                  <Link className="text-blue-700 underline" to={`/memos/${m.id}`}>
+                    {m.serialNo}
+                  </Link>{' '}
+                  {formatDateTime(m.issuedAt)}, ₱{m.total}
+                  {m.status === 'cancelled' ? ', cancelled' : ''}
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+
         <Card>
           <h2 className="mb-2 font-semibold">BIR e-invoice</h2>
           <ul className="text-sm">
@@ -253,7 +256,13 @@ export function InvoiceViewPage() {
       </div>
 
       <EmailDialog id={v.id} open={dialog === 'email'} onClose={() => setDialog(null)} />
-      <CancelDialog id={v.id} open={dialog === 'cancel'} onClose={() => setDialog(null)} />
+      <CancelDialog
+        what="invoice"
+        url={`/api/invoices/${v.id}/cancel`}
+        refresh={[['invoice', id], ['invoices']]}
+        open={dialog === 'cancel'}
+        onClose={() => setDialog(null)}
+      />
     </>
   );
 }

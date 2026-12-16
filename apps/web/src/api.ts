@@ -287,6 +287,8 @@ export interface Draft {
   buyerName: string | null;
   buyerAddress: string | null;
   buyerTin: string | null;
+  referencesInvoiceId: string | null;
+  referencesSerialNo: string | null;
   notes: string | null;
   lines: {
     productId: string | null;
@@ -337,6 +339,9 @@ export interface Invoice {
   serialNo: string;
   issuedAt: string;
   status: 'issued' | 'cancelled';
+  source: 'screen' | 'api' | 'upload' | 'replacement';
+  replaces: { number: string; date: string } | null;
+  additionTo: { id: string; serialNo: string } | null;
   unchanged: boolean;
   seller: { name: string; tin: string; address: string; vatRegistered: boolean };
   buyer: { name: string | null; address: string | null; tin: string | null };
@@ -350,6 +355,15 @@ export interface Invoice {
     taxType: TaxType;
     discount: string;
     total: string;
+    remainingQty: string;
+    remainingTotal: string;
+  }[];
+  memos: {
+    id: string;
+    serialNo: string;
+    issuedAt: string;
+    total: string;
+    status: 'issued' | 'cancelled';
   }[];
   totals: TaxTotals;
   claims: {
@@ -361,6 +375,81 @@ export interface Invoice {
   }[];
   eisDocuments: { transClass: string; eisUniqueId: string; total: string; status: string }[];
   cancellation: { reason: string; cancelledAt: string } | null;
+}
+
+export interface MemoRow {
+  id: string;
+  serialNo: string;
+  issuedAt: string;
+  invoiceId: string;
+  invoiceSerialNo: string;
+  buyerName: string | null;
+  total: string;
+  status: 'issued' | 'cancelled';
+}
+
+interface MemoTotals {
+  vatableSales: string;
+  vatAmount: string;
+  vatExemptSales: string;
+  zeroRatedSales: string;
+}
+
+export interface Memo {
+  id: string;
+  serialNo: string;
+  issuedAt: string;
+  status: 'issued' | 'cancelled';
+  unchanged: boolean;
+  invoice: { id: string; serialNo: string; buyerName: string | null };
+  reasonLabel: string;
+  reason: string;
+  lines: { lineNo: number; description: string; unit: string; qty: string; total: string }[];
+  totals: MemoTotals & { total: string };
+  eisDocuments: { transClass: string; eisUniqueId: string; total: string; status: string }[];
+  cancellation: { reason: string; cancelledAt: string } | null;
+}
+
+export interface MemoPreview {
+  lines: { lineNo: number; total: string }[];
+  totals: MemoTotals & { totalAmount: string };
+}
+
+export interface SalesRow {
+  id: string;
+  kind: 'invoice' | 'memo';
+  serialNo: string;
+  at: string;
+  buyerName: string | null;
+  total: string;
+  status: 'issued' | 'cancelled';
+}
+
+export interface SalesBucket extends MemoTotals {
+  period: string;
+  invoiceCount: number;
+  memoCount: number;
+  cancelledCount: number;
+  invoiced: string;
+  credited: string;
+  net: string;
+  specialDiscount: string;
+}
+
+export interface SalesSummary {
+  rows: SalesBucket[];
+  totals: SalesBucket;
+}
+
+export interface ReplacementRow {
+  id: string;
+  branchCode: string;
+  manualInvoiceNo: string;
+  manualInvoiceDate: string;
+  serialNo: string;
+  issuedAt: string;
+  total: string;
+  status: 'issued' | 'cancelled';
 }
 
 export interface TaxRates {

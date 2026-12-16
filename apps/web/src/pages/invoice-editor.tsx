@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   DISCOUNT_CATEGORIES,
   DISCOUNT_CATEGORY_NAMES,
@@ -89,6 +89,8 @@ interface Header {
   buyerAddress: string;
   buyerTin: string;
   notes: string;
+  referencesInvoiceId: string | null;
+  referencesSerialNo: string;
 }
 
 const emptyHeader: Header = {
@@ -99,6 +101,8 @@ const emptyHeader: Header = {
   buyerAddress: '',
   buyerTin: '',
   notes: '',
+  referencesInvoiceId: null,
+  referencesSerialNo: '',
 };
 
 const newKey = () => crypto.randomUUID();
@@ -143,6 +147,8 @@ function fromDraft(d: Draft): { header: Header; lines: Line[]; claims: Claim[] }
       buyerAddress: d.buyerAddress ?? '',
       buyerTin: d.buyerTin ?? '',
       notes: d.notes ?? '',
+      referencesInvoiceId: d.referencesInvoiceId,
+      referencesSerialNo: d.referencesSerialNo ?? '',
     },
     lines,
     claims: d.claims.map((c) => ({
@@ -227,10 +233,21 @@ const findCustomers = (term: string) =>
 /** `/invoices/new` and `/drafts/:id`. The key starts a fresh editor when the address changes. */
 export function InvoiceEditorPage() {
   const { id } = useParams();
-  return <Loader key={id ?? 'new'} id={id} />;
+  const [search] = useSearchParams();
+  // "Add charges" on an invoice opens a new one that names it.
+  const references = search.get('references');
+  const addition = references ? { id: references, serialNo: search.get('serial') ?? '' } : null;
+  return <Loader key={id ?? references ?? 'new'} id={id} addition={addition} />;
 }
 
-function Loader({ id }: { id?: string }) {
+/** `/replacements/new`: a manual invoice entered and issued in one step. */
+export function ReplacementEditorPage() {
+  return <Editor replacement />;
+}
+
+type Addition = { id: string; serialNo: string } | null;
+
+function Loader({ id, addition }: { id?: string; addition: Addition }) {
   const q = useQuery({
     queryKey: ['draft', id],
     queryFn: () => get<Draft>(`/api/drafts/${id}`),
@@ -243,16 +260,37 @@ function Loader({ id }: { id?: string }) {
   if (q.data && q.data.status !== 'draft') {
     return <Notice>This draft was already issued or discarded.</Notice>;
   }
-  return <Editor id={id} draft={q.data} />;
+  return <Editor id={id} draft={q.data} addition={addition} />;
 }
 
-function Editor({ id, draft }: { id?: string; draft?: Draft }) {
+function Editor({
+  id,
+  draft,
+  addition,
+  replacement = false,
+}: {
+  id?: string;
+  draft?: Draft;
+  addition?: Addition;
+  replacement?: boolean;
+}) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const can = useCan();
   const [start] = useState(() =>
-    draft ? fromDraft(draft) : { header: emptyHeader, lines: [], claims: [] },
+    draft
+      ? fromDraft(draft)
+      : {
+          header: {
+            ...emptyHeader,
+            referencesInvoiceId: addition?.id ?? null,
+            referencesSerialNo: addition?.serialNo ?? '',
+          },
+          lines: [],
+          claims: [],
+        },
   );
+  const [manual, setManual] = useState({ no: '', date: '' });
   const [header, setHeader] = useState<Header>(start.header);
   const [lines, setLines] = useState<Line[]>(start.lines);
   const [claims, setClaims] = useState<Claim[]>(start.claims);
@@ -265,9 +303,11 @@ function Editor({ id, draft }: { id?: string; draft?: Draft }) {
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<'issue' | 'discard' | null>(null);
 
+  // A replacement has its own permission, so it has its own copies of these two endpoints.
+  const base = replacement ? '/api/replacements' : null;
   const options = useQuery({
-    queryKey: ['draft-options'],
-    queryFn: () => get<DraftOptions>('/api/drafts/options'),
+    queryKey: ['draft-options', base],
+    queryFn: () => get<DraftOptions>(base ? `${base}/options` : '/api/drafts/options'),
   });
   const branches = options.data?.branches ?? [];
   const branchId = header.branchId || (branches.length === 1 ? branches[0]!.id : '');
@@ -287,8 +327,10 @@ function Editor({ id, draft }: { id?: string; draft?: Draft }) {
 
   // ── live totals ──
   const previewBody =
-    lines.length > 0 && lines.every(lineReady)
+    lines.length > 0 && lines.every(lineReady) && (!replacement || manual.date)
       ? {
+          // The rates and rules of the day of the sale.
+          date: replacement ? manual.date : undefined,
           lines: lines.map((l) =>
             l.productId
               ? {
@@ -317,7 +359,8 @@ function Editor({ id, draft }: { id?: string; draft?: Draft }) {
   const lateBody = useDebounced(previewBody ? JSON.stringify(previewBody) : '', 400);
   const preview = useQuery({
     queryKey: ['preview', lateBody],
-    queryFn: () => post<TaxPreview>('/api/tax/preview', JSON.parse(lateBody)),
+    queryFn: () =>
+      post<TaxPreview>(base ? `${base}/preview` : '/api/tax/preview', JSON.parse(lateBody)),
     enabled: lateBody !== '',
     gcTime: 0,
   });
@@ -332,6 +375,7 @@ function Editor({ id, draft }: { id?: string; draft?: Draft }) {
     buyerAddress: header.customerId ? null : header.buyerAddress || null,
     buyerTin: header.customerId ? null : header.buyerTin || null,
     notes: header.notes || null,
+    referencesInvoiceId: header.referencesInvoiceId,
     lines: lines.map((l) =>
       l.productId
         ? {
@@ -383,7 +427,28 @@ function Editor({ id, draft }: { id?: string; draft?: Draft }) {
     }
   }
 
+  async function issueReplacement() {
+    setError(null);
+    setBusy(true);
+    try {
+      const { invoiceId } = await post<{ invoiceId: string }>('/api/replacements', {
+        ...body(),
+        manualInvoiceNo: manual.no,
+        manualInvoiceDate: manual.date,
+        expectedTotalDue: current?.totals.totalDue,
+      });
+      await qc.invalidateQueries({ queryKey: ['replacements'] });
+      await qc.invalidateQueries({ queryKey: ['invoices'] });
+      void navigate(`/invoices/${invoiceId}`, { replace: true });
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function issue() {
+    if (replacement) return issueReplacement();
     setError(null);
     setBusy(true);
     let draftId = id;
@@ -409,12 +474,37 @@ function Editor({ id, draft }: { id?: string; draft?: Draft }) {
   }
 
   const canSave = !busy && branchId !== '' && lines.length > 0;
+  const manualReady = !replacement || (manual.no.trim() !== '' && manual.date !== '');
 
   return (
     <>
-      <PageTitle>{id ? 'Draft invoice' : 'New invoice'}</PageTitle>
+      <PageTitle>
+        {replacement ? 'Replace a manual invoice' : id ? 'Draft invoice' : 'New invoice'}
+      </PageTitle>
+      {header.referencesInvoiceId && (
+        <p className="mb-3 text-sm">
+          Additional charges to invoice {header.referencesSerialNo}. The earlier invoice is not
+          changed.
+        </p>
+      )}
       <ErrorBox error={options.error} />
       <div className="grid max-w-5xl gap-4">
+        {replacement && (
+          <Card className="grid gap-3 md:grid-cols-2">
+            <Field
+              label="Manual invoice number"
+              value={manual.no}
+              maxLength={50}
+              onChange={(e) => setManual((m) => ({ ...m, no: e.target.value }))}
+            />
+            <Field
+              label="Date on the manual invoice"
+              type="date"
+              value={manual.date}
+              onChange={(e) => setManual((m) => ({ ...m, date: e.target.value }))}
+            />
+          </Card>
+        )}
         <Card className="grid gap-3 md:grid-cols-2">
           <Select
             label="Branch"
@@ -729,14 +819,19 @@ function Editor({ id, draft }: { id?: string; draft?: Draft }) {
         )}
         <ErrorBox error={error} />
         <div className="flex gap-2">
-          {can('invoice.issue') && (
-            <Button disabled={!canSave || !current} onClick={() => setConfirm('issue')}>
+          {(replacement || can('invoice.issue')) && (
+            <Button
+              disabled={!canSave || !current || !manualReady}
+              onClick={() => setConfirm('issue')}
+            >
               Issue invoice
             </Button>
           )}
-          <Button variant="secondary" disabled={!canSave} onClick={() => void saveDraft()}>
-            Save draft
-          </Button>
+          {!replacement && (
+            <Button variant="secondary" disabled={!canSave} onClick={() => void saveDraft()}>
+              Save draft
+            </Button>
+          )}
           {id && (
             <Button variant="secondary" disabled={busy} onClick={() => setConfirm('discard')}>
               Discard draft

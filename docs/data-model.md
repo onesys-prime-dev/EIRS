@@ -172,7 +172,7 @@ Unique: `(user_id, company_id)`.
 ## 4. Drafts (editable)
 
 ### invoice_drafts (co)
-`(branch_id, doc_type, customer_id NULL, buyer_name, buyer_address, buyer_tin enc NULL, buyer_branch_code, notes, status ENUM('draft','issued','discarded'), invoice_id NULL, standard columns)`
+`(branch_id, doc_type, customer_id NULL, buyer_name, buyer_address, buyer_tin enc NULL, buyer_branch_code, references_invoice_id NULL, notes, status ENUM('draft','issued','discarded'), invoice_id NULL, standard columns)`
 
 ### invoice_draft_items
 `(draft_id, line_no, product_id NULL, description, unit, qty, unit_price, price_includes_vat, tax_type, line_discount)`
@@ -195,7 +195,8 @@ Every child table (draft items and claims, invoice items and claims) carries `co
 | pos_reference | VARCHAR(100) NULL | Unique `(company_id, pos_reference)` |
 | request_hash | BINARY(32) NULL | API body hash for the 409 check |
 | api_client_id | CHAR(36) NULL | |
-| replaces_manual_invoice_no | VARCHAR(50) NULL | Manual outage invoice this replaces; unique `(company_id, branch_id, replaces_manual_invoice_no)` |
+| replaces_manual_invoice_no | VARCHAR(50) NULL | Manual outage invoice this replaces |
+| manual_no_in_use | VARCHAR(50), generated | The manual number while the invoice is `issued`, else NULL. Unique `(company_id, branch_id, manual_no_in_use)`: one standing replacement per manual invoice, and cancelling frees it |
 | replaces_manual_invoice_date | DATE NULL | |
 | sale_at | DATETIME(3) | POS sale time; equals `issued_at` for screen sales |
 | issued_at | DATETIME(3) | |
@@ -228,10 +229,22 @@ Unique: `(company_id, branch_id, doc_type, serial_number)`. Indexes: `(company_i
 `(document_type ENUM('invoice','memo'), document_id, reason VARCHAR(500), cancelled_by, cancelled_at)`. One per document (unique).
 
 ### memos (co)
-Same shape as `invoices` for identity, amounts, hash and status columns, plus `memo_type ENUM('CREDIT','DEBIT')` (DEBIT off by default), `invoice_id`, `reason`, `correction_code` (BIR's code). Unique `(company_id, branch_id, doc_type, serial_number)`.
+| Column | Type | Notes |
+|---|---|---|
+| branch_id | CHAR(36) | Same as the invoice |
+| doc_type, serial_number, serial_no | | Own series (`CREDIT_MEMO`); unique `(company_id, branch_id, doc_type, serial_number)` |
+| memo_type | ENUM('CREDIT','DEBIT') | DEBIT is not built (off until BIR confirms) |
+| invoice_id | CHAR(36) | Seller and buyer are read from this locked invoice |
+| reason_code | ENUM('RETURN','PRICE_ADJUSTMENT','ERROR') | Step 6 maps these to BIR's codes |
+| reason | VARCHAR(500) | Printed |
+| issued_at, permit_no, permit_date, series_from, series_to | | As on invoices |
+| regular_discount, special_discount, vatable_sales, vat_amount, vat_exempt_sales, zero_rated_sales, total_amount | DECIMAL(18,2) | `total_amount` is the sum of the four sales amounts |
+| content_hash, software_version, software_release | | As on invoices |
+| **status, status_changed_at, status_changed_by** | | Updatable: issued → cancelled only |
+| created_at, created_by | | |
 
 ### memo_items
-`(memo_id, line_no, invoice_item_id NULL, description, qty, unit_price, tax_type, vatable_amount, vat_amount, exempt_amount, zero_rated_amount, line_total)`.
+`(memo_id, line_no, invoice_item_id, description, unit, qty, unit_price, tax_type, regular_discount, special_discount, vatable_amount, vat_amount, exempt_amount, zero_rated_amount, line_total)`. `qty` is 0 for a price adjustment. Carries `company_id`; composite foreign keys to the memo and the invoice line.
 
 ### document_files (co)
 `(document_type, document_id, kind ENUM('pdf'), path, sha256 BINARY(32), size, software_version, generated_at)`. Unique `(document_type, document_id, kind)`. `path` is relative to `DOCUMENT_DIR`, outside any web folder.

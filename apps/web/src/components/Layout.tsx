@@ -137,6 +137,9 @@ export function Layout() {
         <nav aria-label="Main" className="w-56 shrink-0 border-r border-slate-200 bg-white p-3">
           <NavItem to="/">Home</NavItem>
           {can('invoice.view') && <NavItem to="/invoices">Invoices</NavItem>}
+          {can('invoice.view') && <NavItem to="/memos">Credit memos</NavItem>}
+          {can('invoice.replace_manual') && <NavItem to="/replacements">Replacements</NavItem>}
+          {can('sales.view') && <NavItem to="/sales">Sales</NavItem>}
           {can('customer.view') && <NavItem to="/customers">Customers</NavItem>}
           {can('product.view') && <NavItem to="/products">Products</NavItem>}
           {can('audit.view') && <NavItem to="/audit">Audit trail</NavItem>}

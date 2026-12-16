@@ -105,10 +105,13 @@ Session cookie + CSRF header on changes. All responses `Cache-Control: no-store`
 | GET | `/api/invoices/:id/pdf` | `document.download` | First download is the original, later ones are marked REPRINT. Audited |
 | POST | `/api/invoices/:id/email` | `document.download` | `{ to }`; sends the original PDF. Not for cancelled invoices. Audited |
 | POST | `/api/invoices/:id/cancel` | `invoice.cancel` | Reason required; only while nothing has been sent to BIR |
-| POST | `/api/invoices/replacement` | `invoice.replace_manual` | Issues a replacement e-invoice; manual invoice number and date required |
-| POST | `/api/invoices/:id/memos` | `memo.issue` | Credit memo (debit only if turned on); increases use a new invoice |
+| GET, POST | `/api/replacements` | `invoice.replace_manual` | List for reconciliation; POST enters a manual invoice and issues its e-invoice in one step (`manualInvoiceNo`, `manualInvoiceDate` and the draft fields) |
+| GET, POST | `/api/replacements/options`, `/api/replacements/preview` | `invoice.replace_manual` | The editor's branch list and live totals, at the rates of the sale date |
+| POST | `/api/invoices/:id/memos/preview` | `memo.issue` | What the lines would credit; saves nothing |
+| POST | `/api/invoices/:id/memos` | `memo.issue` | Credit memo: each line a quantity or an amount; optional `expectedTotal`. Increases use a new invoice (`referencesInvoiceId` on the draft) |
 | GET | `/api/memos[/:id]`, `/api/memos/:id/pdf` | `invoice.view` / `document.download` | |
-| GET | `/api/sales`, `/api/sales/summary?period=day|month` | `sales.view` | |
+| POST | `/api/memos/:id/cancel` | `invoice.cancel` | Reason required; only while nothing has been sent to BIR |
+| GET | `/api/sales`, `/api/sales/summary?from=&to=&period=day|month&branchId=` | `sales.view` | Invoices and memos together; memos are negative |
 
 ### Reports, audit, transmissions, status
 | Method | Path | Permission | Notes |
@@ -231,8 +234,8 @@ All reports: period, branch filter, screen + PDF + XLSX, software name and versi
 | Invoices | Invoice list and search | `/invoices` | `invoice.view` | 3 |
 | | New / edit draft: customer picker or walk-in, lines by product, discount claim panel, live tax preview, Issue button | `/invoices/new`, `/drafts/:id` | `invoice.create` | 3 |
 | | Invoice view: PDF download (printed from the viewer), email, e-documents and their state, cancel (Step 3); status timeline, BIR reference, memos (Steps 4, 6) | `/invoices/:id` | `invoice.view` | 3, 6 |
-| | Replacement e-invoice for a manual outage invoice; reconciliation list | `/invoices/replacement` | `invoice.replace_manual` | 4 |
-| Memos | Memo list; new memo from an invoice; memo view | `/memos`, `/invoices/:id/memo` | `invoice.view` / `memo.issue` | 4 |
+| | Replacement e-invoice for a manual outage invoice; reconciliation list | `/replacements`, `/replacements/new` | `invoice.replace_manual` | 4 |
+| Memos | Memo list; new memo from an invoice; memo view | `/memos`, `/invoices/:id/memo`, `/memos/:id` | `invoice.view` / `memo.issue` | 4 |
 | Sales | Sales list; daily and monthly summary | `/sales` | `sales.view` | 4 |
 | Master data | Customers list and form | `/customers` | `customer.view` | 2 |
 | | Products list and form | `/products` | `product.view` | 2 |

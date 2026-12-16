@@ -322,21 +322,21 @@ Drafts live in `invoice_drafts` (editable). Issuing **inserts** a new row in `in
 COMMIT
 ```
 
-- **Lock order is always: draft or invoice row, then series row, then audit chain head.** Every write path follows it, so no deadlocks.
+- **Lock order is always: draft, then invoice row, then memo or series row, then audit chain head.** Every write path follows it, so no deadlocks.
 - A rollback leaves `next_number` untouched, so numbers have no gaps and no duplicates.
 - The concurrency test issues 1,000 invoices in parallel on one series and checks the numbers are exactly 1..1000.
 
 ### 7.2 Cancellation, memos and corrections
 
 - **BIR has no cancel or void service** (API guide v2.3). Issued e-invoices are never deleted or altered (RMC 98-2026).
-- **Cancel** (permission `invoice.cancel`, reason required): inserts a `cancellations` row and sets `invoices.status = cancelled`; the number is kept. Allowed only **before** any of its e-documents reached BIR. After that, the correction is a credit memo.
-- **Credit memo** (BIR document type 03): own series, linked to the invoice (and optionally its lines), carries BIR's correction code and the original's EIS unique ID, same tax engine and issue pattern. It can never exceed what remains on the invoice after earlier memos.
-- **Increases** go on a **new invoice** that references the original. **Debit memos** (type 02) are off by default: JSON v2.1 removes type 02 although guide v2.3 still lists it. A setting turns them on if BIR confirms.
-- **Outage invoices** (RMC 98-2026): during downtime the taxpayer issues a BIR-authorized manual invoice. Afterwards EIRS issues a **replacement e-invoice** from the normal e-invoice series, storing the manual invoice number and date (`replaces_manual_invoice_no`, `replaces_manual_invoice_date`); it is transmitted like any other. A reconciliation report lists manual invoices and their replacements.
+- **Cancel** (permission `invoice.cancel`, reason required): inserts a `cancellations` row and sets the status to `cancelled`; the number is kept. Allowed only **before** any of its e-documents reached BIR. After that, the correction is a credit memo. An invoice with a standing memo cannot be cancelled until the memo is.
+- **Credit memo** (BIR document type 03): own series, linked to the invoice and its lines, carries the original's EIS unique ID. Each line returns a quantity or takes off an amount. The money is a **share of what the invoice line charged**, so it follows the rates and discount rules of the sale: `creditShare` in the tax engine works from what earlier memos left, so pieces add up exactly to the line and can never exceed it. The invoice row is locked while a memo is issued.
+- **Increases** go on a **new invoice** that references the original (`references_invoice_id`, printed on it). **Debit memos** (type 02) are not built: JSON v2.1 removes type 02 although guide v2.3 still lists it, so this waits for BIR's answer.
+- **Outage invoices** (RMC 98-2026): during downtime the taxpayer issues a BIR-authorized manual invoice. Afterwards EIRS issues a **replacement e-invoice** from the normal series, storing the manual invoice number and date; it is transmitted like any other. Rates and discount rules are those of the manual invoice's date, which is also its sale date. A manual number has one standing replacement; cancelling it allows entering it again. The replacements list is the reconciliation report.
 
 ### 7.3 Sales views
 
-Sales lists and summaries read issued invoices, memos and cancellations. A memo adjusts the summary of the period it is issued in. Lists are paginated (keyset pagination on `issued_at, id`) with filters for date, branch, user, customer, status and transmission status.
+Sales lists and summaries read invoices and memos. An invoice counts on its sale date, a memo on the date it is issued (Manila dates). Cancelled documents are counted but carry no amounts. Lists use keyset pagination on `(date, id)` with filters for dates and branch.
 
 ### 7.4 Documents (PDF)
 

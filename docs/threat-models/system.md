@@ -36,7 +36,7 @@ Version 1, 16 December 2026. Review at every step gate; each step adds a threat 
 
 | # | Threat | Where | Controls | Status |
 |---|---|---|---|---|
-| T-1 | Changing or deleting an issued invoice, memo or claim | TB-3 → TB-4 | Insert-only tables; `eirs_app` has no UPDATE except status columns and no DELETE; triggers stop even the schema owner; content hash re-checked before PDF, export and BIR (IN-4, DB-2, DB-3) | B (series, audit and invoice tables; `invoicing.db.test.ts`). P: memo tables (Step 4) |
+| T-1 | Changing or deleting an issued invoice, memo or claim | TB-3 → TB-4 | Insert-only tables; `eirs_app` has no UPDATE except status columns and no DELETE; triggers stop even the schema owner; content hash re-checked before PDF, export and BIR (IN-4, DB-2, DB-3) | B (series, audit, invoice and memo tables; `invoicing.db.test.ts`, `memos.db.test.ts`) |
 | T-2 | Skipping or reusing serial numbers | TB-3 → TB-4 | Series row locked `FOR UPDATE` inside the issue transaction; trigger refuses the counter going down or the format changing after first use; one active series per branch and type (unique key) | B (database rules; issue transaction with a 1,000-parallel test, Step 3) |
 | T-3 | Editing or deleting audit records | TB-4 | Insert-only grants and triggers; per-company hash chain; daily signed anchors stored off-server (AL-2, AL-3) | B (grants, triggers, chain, `audit-anchor` and `audit-verify` jobs; tested). P: copy of anchors to write-once storage (Step 9) and the client's backup location (Step 8) |
 | T-4 | Changing totals in transit from POS | TB-1, /v1 | Server recomputes totals with the tax engine; sent totals must match (`TOTALS_MISMATCH`) | B for screen sales: the server computes all totals (Step 3). P: POS requests (Step 7) |

@@ -16,10 +16,13 @@ import {
 } from './pages/auth';
 import { BranchesPage, CompanyPage, SeriesPage } from './pages/company';
 import { CustomersPage } from './pages/customers';
-import { InvoiceEditorPage } from './pages/invoice-editor';
+import { InvoiceEditorPage, ReplacementEditorPage } from './pages/invoice-editor';
 import { InvoiceViewPage } from './pages/invoice-view';
 import { InvoicesPage } from './pages/invoices';
 import { HomePage, MePage } from './pages/me';
+import { MemosPage, MemoViewPage, NewMemoPage } from './pages/memos';
+import { ReplacementsPage } from './pages/replacements';
+import { SalesPage } from './pages/sales';
 import { ProductsPage } from './pages/products';
 import { TaxPage } from './pages/tax';
 import { UsersPage } from './pages/users';
@@ -48,7 +51,7 @@ function NotFound() {
   return <p className="p-6 text-sm">Page not found.</p>;
 }
 
-// Routes from api-and-screens §5 (Step 1 to 3 screens).
+// Routes from api-and-screens §5.
 const router = createBrowserRouter([
   {
     element: <Root />,
@@ -76,6 +79,23 @@ const router = createBrowserRouter([
                     children: [
                       { path: '/invoices', element: <InvoicesPage /> },
                       { path: '/invoices/:id', element: <InvoiceViewPage /> },
+                      { path: '/memos', element: <MemosPage /> },
+                      { path: '/memos/:id', element: <MemoViewPage /> },
+                    ],
+                  },
+                  {
+                    element: <RequirePermission permission="memo.issue" />,
+                    children: [{ path: '/invoices/:id/memo', element: <NewMemoPage /> }],
+                  },
+                  {
+                    element: <RequirePermission permission="sales.view" />,
+                    children: [{ path: '/sales', element: <SalesPage /> }],
+                  },
+                  {
+                    element: <RequirePermission permission="invoice.replace_manual" />,
+                    children: [
+                      { path: '/replacements', element: <ReplacementsPage /> },
+                      { path: '/replacements/new', element: <ReplacementEditorPage /> },
                     ],
                   },
                   {
