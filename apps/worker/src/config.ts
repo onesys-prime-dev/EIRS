@@ -16,6 +16,8 @@ export interface WorkerConfig {
   /** Client-installed servers only, and only when a licence server is set. */
   license: { publicKey: KeyObject; serverUrl: string; installationId: string } | null;
   version: string;
+  /** Set on a server where backups run (BACKUP_CHECK=on). */
+  backupCheck?: boolean;
 }
 
 function licenseSettings(mode: 'A' | 'B'): WorkerConfig['license'] {
@@ -49,6 +51,7 @@ export function loadWorkerConfig(): WorkerConfig {
   return {
     license: licenseSettings(mode),
     version: process.env.EIRS_VERSION ?? '0.1.0',
+    backupCheck: process.env.BACKUP_CHECK === 'on',
     database: process.env.DB_TARGET === 'test' ? process.env.DB_TEST_NAME : process.env.DB_NAME,
     mode,
     fieldKeys: KeyRing.fromEnv(

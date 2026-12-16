@@ -11,6 +11,7 @@ const NAMES: JobName[] = [
   'webhook-deliver',
   'field-key-rotate',
   'license-check',
+  'backup-check',
 ];
 const name = process.argv[2] as JobName | undefined;
 if (!name || !NAMES.includes(name)) {

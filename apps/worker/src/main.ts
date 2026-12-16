@@ -31,6 +31,11 @@ const scheduler = new Scheduler(
       run: () => runJob('license-check', db, cfg),
     },
     {
+      name: 'backup-check',
+      next: (n) => new Date(Math.floor(n.getTime() / 3600_000) * 3600_000 + 3600_000),
+      run: () => runJob('backup-check', db, cfg),
+    },
+    {
       name: 'webhook-deliver',
       next: (n) => new Date(n.getTime() + 10_000),
       run: () => runJob('webhook-deliver', db, cfg),

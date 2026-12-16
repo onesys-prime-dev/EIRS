@@ -9,7 +9,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import mariadb from 'mariadb';
+import mariadb, { type Connection } from 'mariadb';
 import { dbTarget, driverOptions, loadEnv, repoRoot, requireEnv } from '../src/env.js';
 
 loadEnv();
@@ -25,6 +25,8 @@ const appUser = requireEnv('DB_USER');
 const migratorUser = requireEnv('DB_MIGRATOR_USER');
 const schemas = [requireEnv('DB_NAME'), requireEnv('DB_TEST_NAME')];
 const shadow = process.env.DB_SHADOW_NAME ?? 'eirs_shadow';
+/** Set where backups run; its rights are fixed below (data-model §11). */
+const backupUser = process.env.DB_BACKUP_USER || null;
 const account = (u: string) => `${ident(u)}@'${host.replace(/'/g, '')}'`;
 
 async function connect() {
@@ -43,6 +45,7 @@ async function setup(): Promise<void> {
     for (const [user, pwVar] of [
       [migratorUser, 'DB_MIGRATOR_PASSWORD'],
       [appUser, 'DB_PASSWORD'],
+      ...(backupUser ? ([[backupUser, 'DB_BACKUP_PASSWORD']] as const) : []),
     ] as const) {
       // Values are escaped by the driver; names are checked by ident().
       await conn.query(`CREATE USER IF NOT EXISTS ${account(user)} IDENTIFIED BY ?`, [
@@ -90,9 +93,26 @@ async function grants(): Promise<void> {
       }
     }
     console.log(`Applied ${statements.length} grants to ${appUser} on ${schemas.join(', ')}`);
+    if (backupUser) await grantBackup(conn, account(backupUser));
   } finally {
     await conn.end();
   }
+}
+
+/** Read everything, copy the change logs, report a run: nothing else (SEC-DB-2). */
+async function grantBackup(conn: Connection, user: string): Promise<void> {
+  await conn.query(`REVOKE ALL PRIVILEGES, GRANT OPTION FROM ${user}`);
+  // These four cannot be limited to one schema.
+  await conn.query(
+    `GRANT RELOAD, PROCESS, REPLICATION CLIENT, REPLICATION SLAVE ON *.* TO ${user}`,
+  );
+  for (const db of schemas) {
+    await conn.query(
+      `GRANT SELECT, SHOW VIEW, TRIGGER, LOCK TABLES, EVENT ON ${ident(db)}.* TO ${user}`,
+    );
+    await conn.query(`GRANT INSERT ON ${ident(db)}.backup_runs TO ${user}`);
+  }
+  console.log(`Applied the backup rights on ${schemas.join(', ')}`);
 }
 
 const cmd = process.argv[2];

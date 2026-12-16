@@ -1,0 +1,17 @@
+{
+  "name": "@eirs/backup",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Encrypted backups (daily dump, change logs, documents) and restore",
+  "type": "module",
+  "scripts": {
+    "start": "node dist/main.js",
+    "backup": "tsx --conditions=@eirs/source src/main.ts"
+  },
+  "dependencies": {
+    "@eirs/db": "workspace:*",
+    "@eirs/shared": "workspace:*",
+    "age-encryption": "0.3.1",
+    "mariadb": "3.5.4"
+  }
+}

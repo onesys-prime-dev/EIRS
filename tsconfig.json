@@ -10,6 +10,7 @@
     { "path": "apps/api" },
     { "path": "apps/worker" },
     { "path": "apps/license-server" },
+    { "path": "apps/backup" },
     { "path": "apps/web" }
   ]
 }

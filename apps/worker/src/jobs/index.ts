@@ -3,6 +3,7 @@ import type { WorkerConfig } from '../config.js';
 import { logger } from '../logger.js';
 import { runAuditAnchor } from './audit-anchor.js';
 import { runAuditVerify, type ChainProblem } from './audit-verify.js';
+import { runBackupCheck } from './backup-check.js';
 import { runCleanup } from './cleanup.js';
 import { runFieldKeyRotate } from './field-key-rotate.js';
 import { runLicenseCheck } from './license-check.js';
@@ -14,7 +15,8 @@ export type JobName =
   | 'cleanup'
   | 'webhook-deliver'
   | 'field-key-rotate'
-  | 'license-check';
+  | 'license-check'
+  | 'backup-check';
 
 /** SEV-1 (security-baseline §7): the on-call person is paged from this log event. */
 function chainBroken(job: JobName, problems: ChainProblem[]): never {
@@ -62,6 +64,14 @@ export async function runJob(name: JobName, db: PrismaClient, cfg: WorkerConfig)
       const r = await runLicenseCheck(db, { ...cfg.license, version: cfg.version });
       logger.info({ job: name, ...r, ms: Date.now() - started }, 'job done');
       return;
+    }
+    case 'backup-check': {
+      if (!cfg.backupCheck) return;
+      const problems = await runBackupCheck(db);
+      if (problems.length === 0) return;
+      // The on-call person is alerted from this log event (security-baseline §7).
+      logger.error({ job: name, event: 'backup_problem', problems }, 'backups need attention');
+      throw new Error(`${problems.length} backup(s) late or failed`);
     }
     case 'cleanup': {
       const r = await runCleanup(db);
