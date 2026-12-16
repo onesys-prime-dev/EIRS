@@ -215,11 +215,13 @@ POST /api/auth/login {email, password}
   ├─ fail → count; 5th failure locks 15 min; email the user; audit "login_failed"
   └─ ok → session created with mfa_passed=false
         ├─ MFA not set up (first login) → must change invited password, then enrol TOTP, get recovery codes
-        └─ POST /api/auth/mfa {code} → mfa_passed=true, session ID rotated, audit "login"
+        └─ POST /api/auth/mfa {code}, or POST /api/auth/passkey {response}
+             → mfa_passed=true, session ID rotated, audit "login"
 ```
 
 - Invitations and password resets use single-use tokens (32 random bytes, stored hashed, 30-minute expiry for reset, 72 hours for invite) sent by email.
-- **Step-up**: sensitive actions require password + TOTP again within the last 5 minutes (SEC-AU-3 list).
+- **Passkeys** (Step 7): offered as a second step beside the authenticator app, never instead of the password. The browser binds each answer to the site's address, so it needs a domain name over HTTPS (or `localhost`): a server reached only by IP address cannot use them.
+- **Step-up**: sensitive actions require the password plus a TOTP code or a passkey again within the last 10 minutes (SEC-AU-3 list).
 - Sessions: SEC-AU-5. A user can belong to several companies (Mode B) and switches the active company; switching rotates the session ID and is audited.
 
 ### 5.3 Mode B staff and support access
@@ -441,11 +443,11 @@ An invoice's transmission status shown on screen is the **least advanced** of it
 | `render-pdf` | On issue | Section 7.4 |
 | `render-report` | Not built: reports are made on request, up to 100,000 rows (5,000 as PDF). Add it if real volumes need more | PDF/XLSX to `generated_files` |
 | `webhook-deliver` | On BIR result, cancel | Signed POST; retries 1, 5, 15, 60 min, then hourly for 24 h |
-| `import` | On upload | Section 10.4 |
+| `import` | Not a worker job: the API process does it (section 10.4) | |
 | `build-export` | On request | Section 11.1 |
 | `audit-anchor` | Daily 00:30 PHT | Sign each company's chain head; write outside the database |
 | `audit-verify` | Daily 01:30 PHT; on demand | Recompute chains; alert SEV-1 on mismatch |
-| `reencrypt` | After key rotation | Re-encrypt fields to the new key version |
+| `field-key-rotate` | By hand after adding a key version ([key-rotation.md](key-rotation.md)) | Re-encrypt fields that may change to the newest key version |
 | `license-check` | Daily (Mode A) | Section 11.2 |
 | `backup-check` | Daily | Read the backup report; alert if missing or failed |
 | `cleanup` | Hourly | Expired sessions, tokens, generated files past expiry, old import files |
@@ -474,7 +476,7 @@ Each client company can have a **sandbox company** (`companies.sandbox_of`), cre
 
 ### 10.4 File upload
 
-`POST /api/uploads` (multipart) → stored with SHA-256 → `import` job. Each row needs a `pos_reference`, so re-uploading the same file issues nothing twice. Every row runs through the same validation, tax engine and issue transaction as the API. The result file (XLSX) lists each row as issued (with serial number) or rejected (with code and message). Limits and file checks per SEC-IN-2.
+`POST /api/uploads` takes the file as the raw request body (up to 10 MB). The file is read in memory and **not kept**: its SHA-256 and its rows are saved, row values encrypted until processed. Rows are then issued in the background **inside the API process** (issuing is the same code the screens and `/v1` use), as the person who uploaded, with their permission re-checked for each invoice; unfinished uploads resume after a restart. Each row needs a `pos_reference`, so re-uploading the same file issues nothing twice. The result file (XLSX) lists each row as issued (with serial number) or rejected (with code and message). Limits and file checks per SEC-IN-2; columns in [client-api.md](client-api.md#6-uploading-a-file-instead).
 
 ## 11. Exit, license, configuration (modules 16, 18, 19)
 

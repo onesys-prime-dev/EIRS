@@ -67,7 +67,11 @@ Session cookie + CSRF header on changes. All responses `Cache-Control: no-store`
 | POST | `/api/auth/logout` | session | |
 | POST | `/api/auth/password/forgot`, `/api/auth/password/reset` | public | Same response whether the email exists or not |
 | POST | `/api/auth/invite/accept` | public (token) | |
+| POST | `/api/auth/passkey/options`, `/api/auth/passkey` | partial session | A passkey instead of the code |
 | POST | `/api/auth/step-up` | session | Password + TOTP |
+| POST | `/api/auth/step-up/passkey/options`, `/api/auth/step-up/passkey` | session | Password + passkey |
+| GET | `/api/me/passkeys` | session | |
+| POST, DELETE | `/api/me/passkeys/options`, `/api/me/passkeys[/:id]` | session (step-up) | Add or remove your own; emails you |
 | GET | `/api/me` | session | User, memberships, permissions, active company |
 | POST | `/api/me/company` | session | Switch active company (rotates session) |
 | POST | `/api/me/password` | session | Ends other sessions |
@@ -132,10 +136,10 @@ Session cookie + CSRF header on changes. All responses `Cache-Control: no-store`
 | Method | Path | Permission |
 |---|---|---|
 | GET, POST | `/api/api-clients`, POST `/:id/rotate`, `/:id/revoke` | `apikey.manage` (secret shown once) |
-| POST | `/api/sandbox` | `apikey.manage` (creates the test company) |
-| GET, POST, PATCH | `/api/webhooks[/:id]`, POST `/:id/test` | `webhook.manage` |
+| GET, POST | `/api/sandbox` | `apikey.manage` (the test company) |
+| GET, POST, PATCH | `/api/webhooks[/:id]`, POST `/:id/secret`, `/:id/test` | `webhook.manage` (secret shown once) |
 | GET | `/api/webhooks/:id/deliveries` | `webhook.manage` |
-| POST, GET | `/api/uploads`, `/api/uploads/:id` | `upload.create` |
+| POST, GET | `/api/uploads`, `/api/uploads/:id`, GET `/api/uploads/options`, `/:id/result` | `upload.create` |
 | POST, GET | `/api/exports`, `/api/exports/:id` | `export.full` |
 | GET, PUT | `/api/bir/credentials` | `bir.manage` (keys write-only, never returned) |
 | POST | `/api/bir/environment` | `bir.manage` (live needs Permit to Transmit recorded) |
@@ -167,6 +171,9 @@ For client POS and accounting systems. `Authorization: Bearer <key>`. JSON only.
 | POST | `/v1/invoices/:id/memos` | `memo.issue` | If allowed for the key |
 | GET | `/v1/products?code=` | `product.read` | So the POS can check codes |
 | GET | `/v1/status` | any key | EIRS and BIR connection status, key expiry date |
+| GET | `/v1/openapi.json` | none | The description of this API |
+
+How to use it, with examples: [client-api.md](client-api.md).
 
 **Issue request (example; amounts are strings):**
 
@@ -180,7 +187,7 @@ For client POS and accounting systems. `Authorization: Bearer <key>`. JSON only.
     { "productCode": "CAKE-01", "qty": "1", "unitPrice": "95.00" }
   ],
   "discountClaims": [
-    { "category": "SC", "idType": "OSCA", "idNumber": "…", "holderName": "…", "lineNos": [1], "share": "0.5" }
+    { "category": "SC", "idType": "OSCA", "idNumber": "…", "holderName": "…", "lineNos": [1], "diners": 2 }
   ],
   "expectedTotals": { "totalAmountDue": "300.71", "vatAmount": "23.04" }
 }
@@ -191,7 +198,7 @@ Worked out with the design's default rules (system-design 6.3; prices include 12
 - **Line 2:** ₱95.00 is ₱84.82 VATable plus ₱10.18 VAT.
 - **Totals:** ₱300.71 due, of which ₱23.04 is VAT.
 
-**Responses:** `201` new invoice; `200` same `posReference` and same body (the original invoice); `409 DUPLICATE_REFERENCE_CONFLICT` same reference, different body; `422 TOTALS_MISMATCH` (both values per field), `422 UNKNOWN_PRODUCT`, `422 VALIDATION_FAILED` (field and message); `403 ACTION_NOT_ALLOWED`; `423 COMPANY_READ_ONLY`; `429` with `Retry-After`.
+**Responses:** `201` new invoice; `200` same `posReference` and same body (the original invoice); `409 DUPLICATE_REFERENCE_CONFLICT` same reference, different body; `422 TOTALS_MISMATCH` (both values per field), `422 UNKNOWN_PRODUCT`, `422 VALIDATION_FAILED` (field and message); `403 ACTION_NOT_ALLOWED`; `409 COMPANY_READ_ONLY`; `429` with `Retry-After`.
 
 **Versioning:** breaking changes go to `/v2`; `/v1` keeps working for at least 6 months after notice (planned).
 
@@ -231,7 +238,7 @@ All reports: screen + PDF + XLSX, software name and version in the footer, gener
 | | Two-step code; first-login set-up (password, authenticator, recovery codes) | `/login/mfa`, `/welcome` | Everyone | 1 |
 | | Forgot and reset password; accept invitation | `/password/forgot`, `/password/reset#<token>`, `/invite#<token>` (the token is in the URL fragment, so it never reaches server logs) | Everyone | 1 |
 | | About panel (name, version, release, licence status) | dialog | Everyone | 1 |
-| | My profile: password, authenticator, recovery codes, sessions | `/me` | Everyone | 1 |
+| | My profile: password, sessions; passkeys (Step 7). Changing one's own authenticator and making new recovery codes are **not built**: an administrator resets two-step instead | `/me` | Everyone | 1, 7 |
 | Home | Dashboard: sales today and month by branch, last 14 days, waiting for BIR, failed sends, latest invoices; alerts from Step 6 | `/` | All company roles (content by permission) | 5 |
 | Invoices | Invoice list and search | `/invoices` | `invoice.view` | 3 |
 | | New / edit draft: customer picker or walk-in, lines by product, discount claim panel, live tax preview, Issue button | `/invoices/new`, `/drafts/:id` | `invoice.create` | 3 |

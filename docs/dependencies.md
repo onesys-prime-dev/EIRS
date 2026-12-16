@@ -24,6 +24,10 @@ Every package added to the project is listed here with its purpose and who appro
 | `react-hook-form`, `@hookform/resolvers` | 7.93.0, 7.0.12 | web | Forms validated with the same zod rules as the API | Proposed (Step 1) |
 | `pdfkit` | 0.21.0 | documents | Draws invoice PDFs; no headless browser | Proposed (Step 3) |
 | `dejavu-fonts-ttf` | 2.37.3 | documents | Unicode font embedded in PDFs, so names print correctly (exception E-3) | Proposed (Step 3) |
+| `express` | 5.3.0 | api | The request body readers for `/v1` and uploads; already the platform NestJS runs on | Proposed (Step 7) |
+| `csv-parse` | 7.0.3 | documents | Reads uploaded CSV sales files | Proposed (Step 7) |
+| `saxes` | 6.0.0 | documents | Reads the XML inside uploaded XLSX files; refuses DOCTYPE, resolves no external entities | Proposed (Step 7) |
+| `@simplewebauthn/server`, `@simplewebauthn/browser` | 14.2.0 | api, web | Passkeys (WebAuthn) as a second step (SEC-AU-3); the server package does the signature and origin checks | Proposed (Step 7) |
 | `qrcode` | 1.5.4 | web | Draws the authenticator set-up QR code in the browser, so the secret never goes to a third-party service | Proposed (Step 1) |
 
 ## Development and build

@@ -11,16 +11,37 @@ const quantity = str('Decimal string with up to 4 decimals');
 const uuid = { type: 'string', format: 'uuid' };
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
 const json = (schema: object) => ({ 'application/json': { schema } });
-const body = (name: string) => ({ required: true, content: json(ref(name)) });
+const body = (name: string, example: object) => ({
+  required: true,
+  content: { 'application/json': { schema: ref(name), example } },
+});
 const ok = (description: string, schema?: object) => ({
   description,
   ...(schema && { content: json(schema) }),
 });
 const errors = {
-  '400': ok('VALIDATION_FAILED', ref('Error')),
   '401': ok('API_KEY_INVALID', ref('Error')),
-  '403': ok('ACTION_NOT_ALLOWED or COMPANY_READ_ONLY', ref('Error')),
+  '403': ok('ACTION_NOT_ALLOWED', ref('Error')),
   '429': ok('RATE_LIMITED, with a Retry-After header in seconds', ref('Error')),
+};
+const invalid = { '422': ok('VALIDATION_FAILED', ref('Error')) };
+const tooLarge = { '413': ok('VALIDATION_FAILED: the request is too large', ref('Error')) };
+
+/** Made-up sales that the server accepts; a test checks them against the request rules. */
+export const EXAMPLES = {
+  sale: {
+    posReference: 'POS1-000123',
+    soldAt: '2026-12-16T14:30:00+08:00',
+    lines: [{ productCode: 'COF-1', qty: '2' }],
+    expectedTotals: { totalAmountDue: '224.00', vatAmount: '24.00', vatableSales: '200.00' },
+  },
+  cancel: { reason: 'The customer left before paying' },
+  creditMemo: {
+    posReference: 'POS1-R-000045',
+    reasonCode: 'RETURN',
+    reason: 'One bag returned unopened',
+    lines: [{ lineNo: 1, qty: '1' }],
+  },
 };
 const idParam = { name: 'id', in: 'path', required: true, schema: uuid };
 const queryParam = (name: string) => ({
@@ -47,12 +68,16 @@ export function openApi(version: string) {
       '/v1/invoices': {
         post: {
           summary: 'Issue an invoice for a sale (action invoice.issue)',
-          requestBody: body('Sale'),
+          requestBody: body('Sale', EXAMPLES.sale),
           responses: {
             '201': ok('Issued', ref('Invoice')),
             '200': ok('This posReference was already issued', ref('Invoice')),
-            '409': ok('DUPLICATE_REFERENCE_CONFLICT or SERIES_EXHAUSTED', ref('Error')),
-            '422': ok('TOTALS_MISMATCH or UNKNOWN_PRODUCT', ref('Error')),
+            '409': ok(
+              'DUPLICATE_REFERENCE_CONFLICT, SERIES_NOT_SET, SERIES_EXHAUSTED or COMPANY_READ_ONLY',
+              ref('Error'),
+            ),
+            '422': ok('VALIDATION_FAILED, TOTALS_MISMATCH or UNKNOWN_PRODUCT', ref('Error')),
+            ...tooLarge,
             ...errors,
           },
         },
@@ -62,6 +87,7 @@ export function openApi(version: string) {
           responses: {
             '200': ok('The invoice', ref('Invoice')),
             '404': ok('NOT_FOUND'),
+            ...invalid,
             ...errors,
           },
         },
@@ -73,6 +99,7 @@ export function openApi(version: string) {
           responses: {
             '200': ok('The invoice', ref('Invoice')),
             '404': ok('NOT_FOUND'),
+            ...invalid,
             ...errors,
           },
         },
@@ -88,6 +115,7 @@ export function openApi(version: string) {
               content: { 'application/pdf': { schema: { type: 'string', format: 'binary' } } },
             },
             '404': ok('NOT_FOUND'),
+            ...invalid,
             ...errors,
           },
         },
@@ -96,10 +124,14 @@ export function openApi(version: string) {
         post: {
           summary: 'Cancel an invoice not yet sent to BIR (action invoice.cancel)',
           parameters: [idParam],
-          requestBody: body('Cancel'),
+          requestBody: body('Cancel', EXAMPLES.cancel),
           responses: {
             '200': ok('Cancelled', ref('Invoice')),
-            '409': ok('CANCEL_NOT_ALLOWED or DOCUMENT_ALREADY_CANCELLED', ref('Error')),
+            '409': ok(
+              'CANCEL_NOT_ALLOWED, DOCUMENT_ALREADY_CANCELLED or COMPANY_READ_ONLY',
+              ref('Error'),
+            ),
+            ...invalid,
             ...errors,
           },
         },
@@ -108,12 +140,13 @@ export function openApi(version: string) {
         post: {
           summary: 'Credit memo for returned goods or a lower price (action memo.issue)',
           parameters: [idParam],
-          requestBody: body('CreditMemo'),
+          requestBody: body('CreditMemo', EXAMPLES.creditMemo),
           responses: {
             '201': ok('Issued', ref('Memo')),
             '200': ok('This posReference was already issued', ref('Memo')),
-            '409': ok('DUPLICATE_REFERENCE_CONFLICT or CONFLICT', ref('Error')),
-
+            '409': ok('DUPLICATE_REFERENCE_CONFLICT, CONFLICT or COMPANY_READ_ONLY', ref('Error')),
+            '422': ok('VALIDATION_FAILED or TOTALS_MISMATCH', ref('Error')),
+            ...tooLarge,
             ...errors,
           },
         },
@@ -125,6 +158,7 @@ export function openApi(version: string) {
           responses: {
             '200': ok('The product', ref('Product')),
             '404': ok('NOT_FOUND'),
+            ...invalid,
             ...errors,
           },
         },

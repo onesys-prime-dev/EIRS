@@ -105,9 +105,13 @@ Unique: `(user_id, company_id)`.
 | active_company_id | CHAR(36) NULL | |
 | mfa_passed | BOOLEAN | |
 | csrf_secret | BINARY(32) | |
-| step_up_at | DATETIME(3) NULL | Last password + TOTP re-check |
+| step_up_at | DATETIME(3) NULL | Last password + TOTP (or passkey) re-check |
+| webauthn_challenge, webauthn_purpose, webauthn_at | VARBINARY(64), VARCHAR(10), DATETIME(3) NULL | The one passkey challenge waiting for an answer: single use, 5 minutes |
 | created_at, last_seen_at, expires_at, revoked_at | DATETIME(3) | Idle 15 min, absolute 8 h |
 | ip, user_agent | VARCHAR | |
+
+### webauthn_credentials
+`(id, user_id, credential_id_hash BINARY(32) UNIQUE, credential_id VARBINARY(1023), public_key VARBINARY(1024), sign_count BIGINT, transports NULL, name VARCHAR(60), created_at, last_used_at NULL)`. Passkeys; public keys only, so nothing is encrypted. Removed by the owner or by a two-step reset.
 
 ### mfa_recovery_codes
 `(id, user_id, code_hash BINARY(32), used_at NULL)`.
@@ -342,6 +346,7 @@ Index `(status, run_at)`. Done jobs are deleted after 30 days.
 | ip_allowlist | JSON NULL | |
 | rate_limit_per_min | INT | |
 | expires_at, last_used_at, revoked_at | DATETIME(3) | |
+| notified_at | DATETIME(3) NULL | When admins were told the key is about to expire |
 
 ### webhooks (co)
 `(url VARCHAR(500), secret enc, events JSON, allow_private_network BOOLEAN, status ENUM('active','disabled'), standard columns)`.
@@ -350,10 +355,10 @@ Index `(status, run_at)`. Done jobs are deleted after 30 days.
 `(webhook_id, event_id CHAR(36), event_type, payload JSON, attempt SMALLINT, status ENUM('pending','delivered','failed'), response_status SMALLINT NULL, next_attempt_at, created_at, delivered_at)`.
 
 ### import_jobs (co)
-`(branch_id, file_path, file_sha256, original_name, status ENUM('queued','processing','done','failed'), rows_total, rows_issued, rows_rejected, result_file_id NULL, created_at, created_by, finished_at)`.
+`(branch_id, file_sha256, original_name, status ENUM('queued','processing','done','failed'), rows_total, rows_issued, rows_rejected, created_at, created_by, finished_at)`. The file itself is not kept; the result file is made on request.
 
 ### import_rows (co)
-`(import_job_id, row_no, pos_reference, status ENUM('issued','duplicate','rejected'), invoice_id NULL, error_code NULL, error_message NULL)`.
+`(import_job_id, row_no, pos_reference, data enc NULL, status ENUM('pending','issued','duplicate','rejected'), invoice_id NULL, error_code NULL, error_message NULL)`. `data` holds the row's values until it is processed.
 
 ### export_jobs (co)
 `(scope ENUM('full','period'), period_from NULL, period_to NULL, status, file_id NULL, manifest_sha256, requested_by, created_at, finished_at, downloaded_at)`.
