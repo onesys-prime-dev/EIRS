@@ -29,7 +29,9 @@ Conventions (see [system-design.md §3](system-design.md#3-cross-cutting-rules))
 | vat_registered | BOOLEAN | |
 | business_style | VARCHAR(255) NULL | |
 | pti_number, pti_date | VARCHAR(50) NULL, DATE NULL | Permit to issue e-invoices |
-| eis_certification_id | VARCHAR(50) NULL | Used in EIS unique ID (as reported) |
+| eis_cert_number | CHAR(8) NULL | EIS Cert Number (2-digit source code + 6 digits); part of every EIS unique ID; sent as `accreditationId` |
+| acknowledgement_cert_no | VARCHAR(50) NULL | CAS Acknowledgement Certificate or PTU number, printed in the invoice footer |
+| acknowledgement_cert_date | DATE NULL | Printed as "date issued" |
 | permit_to_transmit_no, ptt_date | VARCHAR(50) NULL, DATE NULL | Needed before live sending |
 | bir_environment | ENUM('fake','certification','live') | Default `fake` on developer PCs, `certification` on staging |
 | access_mode | ENUM('active','read_only','closed') | License lapse and exit |
@@ -53,7 +55,8 @@ Unique: `(company_id, branch_code)`.
 | Column | Type | Notes |
 |---|---|---|
 | branch_id | CHAR(36) | |
-| doc_type | ENUM('SALES_INVOICE','CREDIT_MEMO','DEBIT_MEMO', …) | List confirmed with BIR (item 12) |
+| doc_type | ENUM('INVOICE','CREDIT_MEMO','DEBIT_MEMO') | BIR types 01, 03, 02; DEBIT_MEMO off by default (JSON v2.1 drops it) |
+| end_number | BIGINT NULL | Approved series range end, printed in the footer |
 | prefix | VARCHAR(10) | |
 | padding | TINYINT | Digits, e.g. 10 |
 | start_number | BIGINT | |
@@ -145,7 +148,7 @@ Unique: `(user_id, company_id)`.
 | unit_price | DECIMAL(18,4) | |
 | price_includes_vat | BOOLEAN | |
 | tax_type | ENUM('VATABLE','EXEMPT','ZERO_RATED') | |
-| eligible_sc, eligible_pwd, eligible_nac, eligible_sp | BOOLEAN | Special discount eligibility |
+| discount_flags | JSON | Eligibility and exclusion flags, e.g. `["sc_pwd_general","bnpc","solo_parent_child_item"]` |
 | status | ENUM('active','inactive') | |
 
 ### tax_rates
@@ -155,11 +158,14 @@ Unique: `(user_id, company_id)`.
 | Column | Type | Notes |
 |---|---|---|
 | company_id | CHAR(36) NULL | NULL = system default |
-| category | ENUM('SC','PWD','NAC','SP') | |
+| category | ENUM('SC','PWD','NAC','SP','SC_BNPC','PWD_BNPC') | BNPC = 5% basic necessities and prime commodities |
 | discount_rate | DECIMAL(7,6) | e.g. 0.200000 |
-| vat_exempt | BOOLEAN | |
-| applies_to_flag | VARCHAR(20) | Which product flag qualifies |
-| cap_amount | DECIMAL(18,2) NULL | If the law sets one |
+| vat_exempt | BOOLEAN | SC, PWD, SP: true |
+| vat_applied_after_discount | BOOLEAN | NAC: true (VAT on the discounted amount) |
+| eligible_flag | VARCHAR(30) | Product flag that qualifies |
+| excluded_flags | JSON | e.g. `["childrens_meal","party_package","bulk_order","delivery_fee"]` |
+| cap_amount | DECIMAL(18,2) NULL | e.g. 125.00 for BNPC |
+| cap_period | ENUM('transaction','week') NULL | Applied per transaction (system-design T-6) |
 | effective_from | DATE | |
 | active | BOOLEAN | Inactive until Accounting approves |
 | approved_by, approved_at | | |
@@ -173,7 +179,7 @@ Unique: `(user_id, company_id)`.
 `(draft_id, line_no, product_id NULL, description, unit, qty, unit_price, price_includes_vat, tax_type, line_discount, claim_share DECIMAL(7,6) NULL)`
 
 ### invoice_draft_claims
-`(draft_id, category, id_number enc, holder_name enc, holder_tin enc NULL, line_nos JSON)`
+`(draft_id, category, id_type, id_number enc, holder_name enc, child_name enc NULL, diners SMALLINT NULL, line_nos JSON)`. Only name, ID type and ID number are kept (NPC Circular 2026-02); never ID images or the holder's TIN.
 
 ## 5. Issued documents (insert-only except status columns)
 
@@ -184,16 +190,15 @@ Unique: `(user_id, company_id)`.
 | doc_type | ENUM | |
 | serial_number | BIGINT | |
 | serial_no | VARCHAR(30) | Formatted (prefix + padded) |
-| eis_unique_id | CHAR(24) | Unique (as reported) |
-| source | ENUM('screen','api','upload','manual') | |
+| source | ENUM('screen','api','upload','replacement') | `replacement` = replaces a manual outage invoice |
 | pos_reference | VARCHAR(100) NULL | Unique `(company_id, pos_reference)` |
 | request_hash | BINARY(32) NULL | API body hash for the 409 check |
 | api_client_id | CHAR(36) NULL | |
-| manual_paper_serial | VARCHAR(50) NULL | Unique `(company_id, branch_id, manual_paper_serial)` |
-| sale_at | DATETIME(3) | POS sale time or paper date; equals `issued_at` for screen sales |
+| replaces_manual_invoice_no | VARCHAR(50) NULL | Manual outage invoice this replaces; unique `(company_id, branch_id, replaces_manual_invoice_no)` |
+| replaces_manual_invoice_date | DATE NULL | |
+| sale_at | DATETIME(3) | POS sale time; equals `issued_at` for screen sales |
 | issued_at | DATETIME(3) | |
-| corrects_invoice_id | CHAR(36) NULL | Correction invoice path (7.2) |
-| sale_group_id | CHAR(36) NULL | Links invoices split by VAT class |
+| references_invoice_id | CHAR(36) NULL | A new invoice that increases an earlier one (7.2) |
 | seller_registered_name, seller_trade_name, seller_tin, seller_branch_code, seller_address, seller_vat_registered | | Snapshot at issue |
 | customer_id | CHAR(36) NULL | |
 | buyer_name, buyer_address, buyer_branch_code | VARCHAR | Snapshot |
@@ -205,25 +210,21 @@ Unique: `(user_id, company_id)`.
 | software_version | VARCHAR(20) | Version that issued it |
 | **status** | ENUM('issued','cancelled') | Updatable |
 | **status_changed_at, status_changed_by** | | Updatable |
-| **transmission_status** | ENUM('pending','sending','sent_awaiting_result','accepted','retrying','failed_needs_action') | Updatable |
-| **transmitted_at** | DATETIME(3) NULL | Updatable |
-| **bir_reference** | VARCHAR(100) NULL | Updatable; last accepted reference |
-| **next_attempt_at** | DATETIME(3) NULL | Updatable |
 | created_at, created_by | | |
 
-Unique: `(company_id, branch_id, doc_type, serial_number)`, `(eis_unique_id)`. Indexes: `(company_id, issued_at, id)`, `(company_id, transmission_status, next_attempt_at)`, `(company_id, customer_id, issued_at)`.
+Unique: `(company_id, branch_id, doc_type, serial_number)`. Indexes: `(company_id, issued_at, id)`, `(company_id, customer_id, issued_at)`. Transmission state lives in `eis_documents`.
 
 ### invoice_items
 `(invoice_id, line_no, product_id NULL, product_code, description, unit, qty, unit_price, price_includes_vat, tax_type, line_discount, special_discount, vatable_amount, vat_amount, exempt_amount, zero_rated_amount, line_total)`. Unique `(invoice_id, line_no)`.
 
 ### invoice_discount_claims
-`(invoice_id, category, id_number enc, holder_name enc, holder_tin enc NULL, discount_amount, vat_exempt_amount, line_nos JSON)`. Index `(company_id, category, created_at)` for special-category reports (carries `company_id`).
+`(invoice_id, category, id_type, id_number enc, holder_name enc, child_name enc NULL, diners SMALLINT NULL, discount_amount, vat_exempt_amount, line_nos JSON)`. Same minimum-data rule as drafts (NPC Circular 2026-02). Index `(company_id, category, created_at)` for special-category reports (carries `company_id`).
 
 ### cancellations (co)
 `(document_type ENUM('invoice','memo'), document_id, reason VARCHAR(500), cancelled_by, cancelled_at)`. One per document (unique).
 
 ### memos (co)
-Same shape as `invoices` for identity, amounts, hash and status columns, plus `memo_type ENUM('CREDIT','DEBIT')`, `invoice_id`, `reason`. Unique `(company_id, branch_id, doc_type, serial_number)` and `(eis_unique_id)`.
+Same shape as `invoices` for identity, amounts, hash and status columns, plus `memo_type ENUM('CREDIT','DEBIT')` (DEBIT off by default), `invoice_id`, `reason`, `correction_code` (BIR's code). Unique `(company_id, branch_id, doc_type, serial_number)`.
 
 ### memo_items
 `(memo_id, line_no, invoice_item_id NULL, description, qty, unit_price, tax_type, vatable_amount, vat_amount, exempt_amount, zero_rated_amount, line_total)`.
@@ -232,6 +233,24 @@ Same shape as `invoices` for identity, amounts, hash and status columns, plus `m
 `(document_type, document_id, kind ENUM('pdf'), path, sha256 BINARY(32), size, software_version, generated_at)`. Unique `(document_type, document_id, kind)`.
 
 ## 6. BIR transmission
+
+### eis_documents (co) — one per invoice or memo per transaction class
+| Column | Type | Notes |
+|---|---|---|
+| document_type | ENUM('invoice','memo') | |
+| document_id | CHAR(36) | |
+| trans_class | ENUM('01','02','03','04') | VATable, zero-rated, exempt, RBE local sales |
+| eis_unique_id | CHAR(24) | Unique. `YYYYMMDD` + EIS Cert Number (8) + 8 `[A-Z0-9]` |
+| original_eis_unique_id | CHAR(24) NULL | For credit memos: the corrected e-document |
+| class amounts | DECIMAL(18,2) | Sales, VAT, discounts for this class |
+| content_hash | BINARY(32) | Hash of the payload built from the locked invoice |
+| **status** | ENUM('pending','sending','received','registered','retrying','failed_needs_action') | Updatable |
+| **bir_reference** | VARCHAR(100) NULL | Updatable |
+| **received_at, registered_at, next_attempt_at** | DATETIME(3) NULL | Updatable |
+| **attempts** | SMALLINT | Updatable |
+| created_at | DATETIME(3) | |
+
+Unique `(document_type, document_id, trans_class)`, `(eis_unique_id)`. Index `(company_id, status, next_attempt_at)`. Immutable except the bold columns.
 
 ### bir_credentials (co; `company_id` NULL for ESP-level credentials if BIR requires them)
 | Column | Type | Notes |
@@ -253,8 +272,7 @@ Readable only by the worker's code path; the API never returns the enc columns.
 ### transmissions (co) — one row per attempt
 | Column | Type | Notes |
 |---|---|---|
-| document_type | ENUM('invoice','memo') | |
-| document_id | CHAR(36) | |
+| eis_document_id | CHAR(36) | |
 | batch_id | CHAR(36) NULL | |
 | attempt_no | SMALLINT | |
 | payload_sha256 | BINARY(32) | |
@@ -264,7 +282,7 @@ Readable only by the worker's code path; the API never returns the enc columns.
 | bir_reference | VARCHAR(100) NULL | |
 | sent_at, result_at | DATETIME(3) | |
 
-Unique `(document_type, document_id, attempt_no)`.
+Unique `(eis_document_id, attempt_no)`.
 
 ## 7. Jobs, status, alerts
 
@@ -393,6 +411,7 @@ Created by `packages/db/sql/grants.sql`, run by an administrator once per enviro
 | `document_series` | ✓ | ✓ | `next_number, first_used_at, status, updated_at, updated_by` | ✗ |
 | `invoices`, `memos` | ✓ | ✓ | Status columns only (bold in section 5) | ✗ |
 | `invoice_items`, `invoice_discount_claims`, `memo_items`, `cancellations`, `document_files` | ✓ | ✓ | ✗ | ✗ |
+| `eis_documents` | ✓ | ✓ | `status, bir_reference, received_at, registered_at, next_attempt_at, attempts` | ✗ |
 | `transmissions` | ✓ | ✓ | `status, result_code, result_message, bir_reference, result_at` | ✗ |
 | `transmission_batches` | ✓ | ✓ | `bir_batch_reference, http_status, response_code, status` | ✗ |
 | `audit_logs`, `audit_anchors` | ✓ | ✓ | ✗ | ✗ |
@@ -412,6 +431,7 @@ Created in migrations as raw SQL:
 - `audit_logs`, `audit_anchors`: `BEFORE UPDATE` and `BEFORE DELETE` → `SIGNAL SQLSTATE '45000'`.
 - `invoices`, `memos`: `BEFORE UPDATE` → refuse unless every non-status column is unchanged (`NEW.x <=> OLD.x` for each); refuse `status` going from `cancelled` back to `issued`. `BEFORE DELETE` → refuse.
 - `invoice_items`, `invoice_discount_claims`, `memo_items`, `cancellations`: `BEFORE UPDATE`, `BEFORE DELETE` → refuse.
+- `eis_documents`: `BEFORE UPDATE` → refuse changes to anything but the status columns; `BEFORE DELETE` → refuse.
 - `document_series`: `BEFORE UPDATE` → refuse `next_number` going down, and changes to `prefix`, `padding` or `start_number` once `first_used_at` is set.
 
 A test in `packages/db` runs each forbidden statement as `eirs_app`, and again as `eirs_migrator` for the triggers, and expects failure.
@@ -420,7 +440,7 @@ A test in `packages/db` runs each forbidden statement as `eirs_app`, and again a
 
 | Data | Kept | Then |
 |---|---|---|
-| Issued documents, items, claims, cancellations, memos, transmissions, audit trail | Legal period (planned 10 years; confirm, SEC-PR-4) | Deleted with certificate of deletion |
+| Issued documents, items, claims, cancellations, memos, e-documents, transmissions, audit trail | **5 years** from the day after the deadline of the related tax return (RR 7-2024 §4); longer while a protest or refund claim is pending (a per-company hold flag). Ask BIR whether ESPs have a longer duty | Deleted with certificate of deletion |
 | Drafts (discarded) | 90 days | Deleted |
 | Sessions, tokens | Until expiry + 7 days | Deleted |
 | Jobs (done) | 30 days | Deleted |

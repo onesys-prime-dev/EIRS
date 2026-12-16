@@ -21,8 +21,8 @@ Roles from C3 and specifications 6.1. ✓ = allowed. **Own branch** = limited to
 | `invoice.view` | ✓ | ✓ own branch | ✓ | ✓ |
 | `invoice.create` (drafts), `invoice.issue` | ✓ | ✓ own branch | | |
 | `invoice.cancel` | ✓ | | ✓ | |
-| `invoice.manual_entry` (outage invoices) | ✓ | | ✓ | |
-| `memo.issue` | ✓ | | ✓ | |
+| `invoice.replace_manual` (replacement e-invoice for a manual outage invoice) | ✓ | | ✓ | |
+| `memo.issue` (credit memos; debit memos only if turned on) | ✓ | | ✓ | |
 | `document.download` (PDF, print, email) | ✓ | ✓ own branch | ✓ | ✓ |
 | `sales.view` | ✓ | | ✓ | ✓ |
 | `report.view`, `report.export` | ✓ | | ✓ | ✓ |
@@ -104,8 +104,8 @@ Session cookie + CSRF header on changes. All responses `Cache-Control: no-store`
 | GET | `/api/invoices/:id/pdf` | `document.download` | Audited |
 | POST | `/api/invoices/:id/email` | `document.download` | Audited |
 | POST | `/api/invoices/:id/cancel` | `invoice.cancel` | Reason required |
-| POST | `/api/invoices/manual` | `invoice.manual_entry` | Paper serial and date required |
-| POST | `/api/invoices/:id/memos` | `memo.issue` | Credit or debit |
+| POST | `/api/invoices/replacement` | `invoice.replace_manual` | Issues a replacement e-invoice; manual invoice number and date required |
+| POST | `/api/invoices/:id/memos` | `memo.issue` | Credit memo (debit only if turned on); increases use a new invoice |
 | GET | `/api/memos[/:id]`, `/api/memos/:id/pdf` | `invoice.view` / `document.download` | |
 | GET | `/api/sales`, `/api/sales/summary?period=day|month` | `sales.view` | |
 
@@ -174,7 +174,7 @@ For client POS and accounting systems. `Authorization: Bearer <key>`. JSON only.
     { "productCode": "CAKE-01", "qty": "1", "unitPrice": "95.00" }
   ],
   "discountClaims": [
-    { "category": "SC", "idNumber": "…", "holderName": "…", "lineNos": [1], "share": "0.5" }
+    { "category": "SC", "idType": "OSCA", "idNumber": "…", "holderName": "…", "lineNos": [1], "share": "0.5" }
   ],
   "expectedTotals": { "totalAmountDue": "300.71", "vatAmount": "23.04" }
 }
@@ -230,7 +230,7 @@ All reports: period, branch filter, screen + PDF + XLSX, software name and versi
 | Invoices | Invoice list and search | `/invoices` | `invoice.view` | 3 |
 | | New / edit draft: customer picker or walk-in, lines by product, discount claim panel, live tax preview, Issue button | `/invoices/new`, `/drafts/:id` | `invoice.create` | 3 |
 | | Invoice view: PDF preview, print, email, status timeline (issued → transmitted), BIR reference, memos, cancel | `/invoices/:id` | `invoice.view` | 3, 6 |
-| | Manual invoice entry (outage) | `/invoices/manual` | `invoice.manual_entry` | 4 |
+| | Replacement e-invoice for a manual outage invoice; reconciliation list | `/invoices/replacement` | `invoice.replace_manual` | 4 |
 | Memos | Memo list; new memo from an invoice; memo view | `/memos`, `/invoices/:id/memo` | `invoice.view` / `memo.issue` | 4 |
 | Sales | Sales list; daily and monthly summary | `/sales` | `sales.view` | 4 |
 | Master data | Customers list and form | `/customers` | `customer.view` | 2 |

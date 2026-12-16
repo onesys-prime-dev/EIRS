@@ -47,18 +47,20 @@ Each decision is written up as a short decision record in `docs/decisions/` and 
 | D-9 | Two-step verification | **Every human user** (authenticator app, recovery codes); passkeys later | The plan requires it for admins only; anyone who can issue invoices is worth protecting, and ASVS Level 2 expects it. | SEC-AU-3 |
 | D-10 | Time | Store UTC (`DATETIME(3)`), show and send Asia/Manila | One rule everywhere; clocks synced by NTP. | Prevents BIR clock errors |
 | D-11 | Secrets store (staging, production) | **SOPS + age** encrypted files in a separate private ops repository; decrypted only on the server | Works on one VPS without a paid service; every change is reviewed and logged. | SEC-KM-1 |
-| D-12 | Hosting for Mode B | Philippine data centre, unless BIR confirms in writing that Hostinger is acceptable under EO 119 | Accreditation covers the hosting; moving later needs BIR approval (A4). | Item 15.1 |
+| D-12 | Hosting for Mode B | **Philippine provider** (short list: ePLDT/VITRO, Converge Cloud; others in the research report). Hostinger is ruled out: no Philippine location, and a VPS location cannot change after set-up. WAF run on our own servers (SEC-INF-4) | Accreditation covers the hosting; moving later needs BIR approval (A4). | Item 15.1 |
 | D-13 | Mode A packaging | Docker images, signed, with an installer that creates all secrets on the client's server | No shared default secrets between clients. | SEC-MA-1 to MA-4 |
 
 ### 1.3 Questions to send to BIR now (B7)
 
 Send in writing to the ESP Accreditation Board Secretariat this week. Answers change the build:
 
-- Mode A: does a client-installed subscription need ESP accreditation? **Blocks the first Mode A sale.**
-- EO 119: is hosting outside the Philippines acceptable, and who issues the certificate for item 15.1? **Blocks D-12.**
-- Current EIS API guide, JSON format and certification guide versions. **Blocks Step 6.**
-- Invoice fields, document titles, serial-number rules, VAT-class splitting, cancellation method. **Blocks Step 3.**
-- Retention period for e-invoices and audit trails. **Sets SEC-PR-4.**
+Research on 16 December 2026 ([research/compliance-verification-2026-12-16.md](research/compliance-verification-2026-12-16.md)) answered the EIS versions, invoice fields and title, VAT-class split, cancellation method (none: credit memo or new invoice) and retention (5 years). Still to ask:
+
+- Mode A: RMC 110-2026 excludes only systems used exclusively by one taxpayer. Does licensed software run on each client's own servers need ESP accreditation? **Blocks the first Mode A sale.**
+- EO 119: who issues the certificate for item 15.1, and how is e-invoice data classified? **Blocks D-12 sign-off.**
+- Must the ISO and SOC certificates be issued at filing, and what is an "equivalent"?
+- Is debit memo (type 02) supported, given JSON v2.1 removes it?
+- What a PTI Electronic Invoice application requires; the deadline for replacement e-invoices after downtime; special sales book layouts; any ESP retention duty beyond 5 years; the next application window.
 
 ---
 
@@ -115,7 +117,7 @@ Each step lists build tasks, security tasks, tests, the gate and the Annex A evi
 | S0.7 | Security workflows | CodeQL (JavaScript/TypeScript); secret scan (gitleaks) as a second layer to GitHub's; OSV-Scanner on the lockfile; weekly scheduled run |
 | S0.8 | Database users and first migration | `eirs_migrator` and `eirs_app` with grants from SEC-DB-2; first migration from [data-model.md](data-model.md) sections 1, 2, 9 and 10 (companies, branches, document_series, users, roles, permissions, role_permissions, user_memberships, sessions, mfa_recovery_codes, user_tokens, audit_logs, audit_chain_heads, system_settings, key_versions); `grants.sql` (data-model §11); audit triggers (§12); seed of roles and permissions (api-and-screens §1) |
 | S0.9 | Fake BIR server (`apps/fake-bir`) | Login with session key and token, batch upload, inquiry, callback, error codes from D10; modes that accept, reject, time out, and **receive but lose the reply**; `docs/fake-bir-assumptions.md` lists every assumption to check against BIR's files |
-| S0.10 | Register on BIR's EIS certification portal; download the API guide, JSON format and certification guide into `docs/bir/` | Store the portal login in the password manager, not in the repo |
+| S0.10 | Register on BIR's EIS certification portal; save API guide v2.3, JSON format v2.1, Certification User Guide v1.2 and API Error Solution Table v1.1 (portal Downloads 1331, 19, 1074) into `docs/bir/` **after the repo is private** | Store the portal login in the password manager, not in the repo |
 | S0.11 | Staging server | Hardened per SEC-INF (VPN-only admin, firewall, TLS); separate database; deploy by CI over SSH with a deploy-only key; no client data |
 | S0.12 | Architecture, data-flow and data-lineage diagrams v1 | Items 14.1, 14.2 (draft); include trust boundaries for the threat models |
 | S0.13 | Threat model for the whole system | `docs/threat-models/system.md`, from [security-baseline.md §2](security-baseline.md#2-threat-model-summary) |
@@ -184,7 +186,7 @@ Each step lists build tasks, security tasks, tests, the gate and the Annex A evi
 |---|---|---|
 | S4.1 | Credit and debit memos linked to the invoice, own series | Same numbering and lock rules as invoices |
 | S4.2 | Sales lists, returns, adjustments, daily and monthly summaries | Company filter; pagination limits |
-| S4.3 | Manual invoices from outages, matched to paper numbers | Separate permission; audited; duplicate paper numbers rejected |
+| S4.3 | Replacement e-invoices for manual outage invoices (RMC 98-2026), with a reconciliation list | Separate permission; audited; a manual invoice number can be replaced only once |
 
 **Gate 4:** a memo adjusts totals correctly in the summary; tests for every new route × role.
 
@@ -253,7 +255,7 @@ Each step lists build tasks, security tasks, tests, the gate and the Annex A evi
 | S8.4 | Docker images: minimal base, non-root, read-only file system, no extra privileges; image scan; SBOM; signed | SEC-MA-1, SC-6 |
 | S8.5 | Installer: creates every secret on the client's server; database not exposed; TLS set-up; firewall guidance | SEC-MA-2 |
 | S8.6 | Update procedure that checks the image signature before running it | SEC-MA-4 |
-| S8.7 | Client onboarding kit: EIS portal sign-up, entering BIR keys (stored encrypted), fixed server address, certification run, Permit to Transmit templates; client security guide | |
+| S8.7 | Client onboarding kit: **Permit to Issue (PTI) Electronic Invoice** application at the client's RDO (BIR acts in 20 working days; needed before the first e-invoice), then EIS certification within 6 months of the PTI (RMC 98-2026); EIS portal sign-up, entering BIR keys (stored encrypted), fixed server address, certification run, Permit to Transmit templates; client security guide | |
 | S8.8 | Remote support procedure: only with the client's written consent, time-limited, logged | SEC-MA-5 |
 | S8.9 | Release process: version tag, release notes, SBOM, signed images, record of the exact version (D9) | |
 
@@ -311,6 +313,6 @@ A release is tagged only when all of these hold:
 | BIR's official files differ from the summaries the plan relies on | Step 0 task S0.10; all BIR code in one adapter; fake server assumptions list |
 | Team too small for the two-person rule | Dev lead plus at least one other developer from Step 0; no self-approval allowed by branch rules |
 | Security pushed to "later" | Security gates block the next step; internal pen test in Step 7, before outside VAPT |
-| Client deadline (e-invoicing due 31 December 2026; EIS certification within 6 months of PTI) arrives before Mode A is ready | Tell prospects the real date; do not sell before Step 8 gate and BIR's Mode A answer |
+| Client deadline (e-invoicing due 31 December 2026 for e-commerce sellers, large taxpayers and CAS/CBA users; POS users deferred; EIS certification within 6 months of PTI) arrives before Mode A is ready | Tell prospects the real date; do not sell before Step 8 gate and BIR's Mode A answer |
 | ISO and SOC take longer than the build | Start in Step 1; SOC 2 observation period starts as soon as controls run |
 | Key person leaves | Runbooks and decision records in `docs/`; secrets recoverable by two officers (SEC-KM-1) |

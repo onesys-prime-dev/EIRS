@@ -14,3 +14,6 @@ keys/
 # Local files
 storage/
 tmp/
+
+# Raw research notes (summarised in docs/research/)
+research_notes/

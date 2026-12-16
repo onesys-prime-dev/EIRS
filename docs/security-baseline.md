@@ -62,10 +62,10 @@ The full model is in `docs/threat-models/system.md` (task S0.13), updated each s
 | ID | Requirement | How (values) | Checked by | Maps to |
 |---|---|---|---|---|
 | AU-1 | Passwords stored only as slow hashes | Argon2id via a prebuilt package with no install script (for example `@node-rs/argon2`); at least m = 19 MiB, t = 2, p = 1, raised until one hash takes about 0.25–0.5 s on the production server; parameters stored with each hash so they can be raised later | Unit test; code review | ASVS V6, V11; ISO 8.5 |
-| AU-2 | Password rules per NIST SP 800-63B | Minimum 12 characters (plan value; two-step verification is required for all users), maximum at least 64; no forced character mixes; no forced periodic change; rejected if in a list of common or breached passwords stored on the server (no outside call, so Mode A works offline) | Unit tests | ASVS V6; ISO 5.17 |
-| AU-3 | Two-step verification for every human user (decision D-9) | TOTP (RFC 6238), set up at first login; 10 single-use recovery codes stored hashed; a used code cannot be reused; TOTP secret encrypted (CR-2); re-check password + code before sensitive actions: change two-step settings, create or show API keys, enter or change BIR keys, full data export, change roles | Integration tests | ASVS V6; ISO 8.5; CC6.1 |
+| AU-2 | Password rules per NIST SP 800-63B-4 (final, 31 July 2025) | Minimum 12 characters (NIST: 8 when used with MFA, 15 when the only factor; two-step verification is required for all users), maximum at least 64; no forced character mixes; no forced periodic change; rejected if in a list of common or breached passwords stored on the server (no outside call, so Mode A works offline) | Unit tests | ASVS V6; ISO 5.17 |
+| AU-3 | Two-step verification for every human user (decision D-9; ASVS 6.3.3, Level 2) | TOTP (RFC 6238), set up at first login; passkeys (WebAuthn) offered as well from Step 7, because NIST AAL2 requires offering a phishing-resistant option; 10 single-use recovery codes stored hashed; a used code cannot be reused; TOTP secret encrypted (CR-2); re-check password + code before sensitive actions: change two-step settings, create or show API keys, enter or change BIR keys, full data export, change roles | Integration tests | ASVS V6; ISO 8.5; CC6.1 |
 | AU-4 | Stop guessing | 5 failed tries lock the account for 15 minutes; login also limited per IP address (20 per minute); same error message whether the user exists or not; the user is emailed on lockout, password change and two-step change | Integration tests | ASVS V6 |
-| AU-5 | Sessions kept on the server | 256-bit random session ID; only its hash stored in the `sessions` table; cookie `__Host-eirs_session` with `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`; idle time-out 15 minutes; absolute limit 8 hours (specifications 5.4); new ID at login and after two-step; logout and password change end the session(s) on the server; users can see and end their other sessions | Integration tests | ASVS V7; ISO 8.5 |
+| AU-5 | Sessions kept on the server | 256-bit random session ID; only its hash stored in the `sessions` table; cookie `__Host-eirs_session` with `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`; idle time-out 15 minutes; absolute limit 8 hours (specifications 5.4). These are stricter than NIST AAL2 (24 hours overall, 1 hour idle, both "should") on purpose: shared cashier terminals and legal documents; the reason is recorded as ASVS 7.1.1 requires. New ID at login and after two-step; logout and password change end the session(s) on the server; users can see and end their other sessions | Integration tests | ASVS V7; ISO 8.5 |
 | AU-6 | Cross-site request forgery blocked | `SameSite=Strict`, plus a per-session token sent in an `X-CSRF-Token` header on every change request, plus an `Origin` header check | Integration tests; ZAP | ASVS V3, V7 |
 | AU-7 | Staff accounts (ESP system administrator, Mode B) | Named accounts only, no shared logins; two-step required; reach the admin side only through the VPN | Quarterly access review | ISO 8.2; CC6.2 |
 
@@ -118,7 +118,7 @@ The full model is in `docs/threat-models/system.md` (task S0.13), updated each s
 | CR-2 | Sensitive fields encrypted | AES-256-GCM (Node `crypto`); random 96-bit nonce per value; additional authenticated data = company ID, table, column, row ID (a value copied to another row will not decrypt); stored with a key version. Fields: customer TINs, discount-claim ID numbers and names, TOTP secrets, webhook secrets, BIR keys and credentials, SMTP passwords | Raw dump test | ASVS V11, V14; ISO 8.24 |
 | CR-3 | Searching encrypted fields | Blind index: HMAC-SHA256 with its own key over the normalized value (TIN digits only) | Test | ASVS V11 |
 | CR-4 | Hashes and randomness | SHA-256 for fingerprints and the audit chain; `crypto.randomBytes` or `randomUUID` only, never `Math.random` for anything secret | Lint | ASVS V11 |
-| CR-5 | No home-made crypto | Only Node `crypto`, `jose` (JWS for BIR) and the Argon2 package | Review; `dependencies.md` | ASVS V11 |
+| CR-5 | No home-made crypto | Only Node `crypto`, `jose` (JWS for BIR) and the Argon2 package. **Recorded exception:** BIR's EIS prescribes AES-256-CBC with PKCS5 padding and an IV taken from the session key (API guide v2.3). It is used only inside `packages/bir-adapter`, only for BIR traffic, and replaced as soon as BIR changes its scheme | Review; `dependencies.md` | ASVS V11 |
 
 ### 3.7 Keys and secrets (KM)
 
@@ -126,7 +126,7 @@ The full model is in `docs/threat-models/system.md` (task S0.13), updated each s
 |---|---|---|---|---|
 | KM-1 | Secrets never in Git | Developer PCs: `.env` and `keys/` (ignored). Staging and production: SOPS + age encrypted files in a separate private ops repository, decrypted on the server into files readable only by the service user (0600). The age private key is held by two officers (Technical and Compliance), stored offline | Secret scanning with push protection; gitleaks in CI | ASVS V13; ISO 8.24 |
 | KM-2 | Envelope encryption and rotation | A master key (from KM-1) encrypts data keys; data keys rotated yearly and at once after any suspected leak; a worker job re-encrypts old values; GCM key used for fewer than 2³² encryptions | Rotation drill once a year | ASVS V11; NIST SP 800-57 |
-| KM-3 | BIR keys | The signing private key (shown once on BIR's portal) is stored encrypted (CR-2), decrypted only in the worker's memory when signing, never logged, never returned by any API. Mode A: the client's own keys on the client's server | Tests; log scan | ASVS V11; ISO 8.24 |
+| KM-3 | BIR keys | The credentials file downloaded from BIR's portal (signing private key, application key) is entered once, stored encrypted (CR-2), and the downloaded file deleted from the PC; decrypted only in the worker's memory when signing, never logged, never returned by any API. Mode A: the client's own keys on the client's server | Tests; log scan | ASVS V11; ISO 8.24 |
 | KM-4 | Rotation schedule | API keys 90 days; data keys yearly; database passwords and session secret yearly and when staff leave; SSH keys yearly; all immediately after an incident | Compliance calendar | ISO 5.17 |
 
 ### 3.8 Database (DB)
@@ -144,7 +144,7 @@ The full model is in `docs/threat-models/system.md` (task S0.13), updated each s
 | AL-1 | What is recorded | Time (UTC), company, actor type (user, API client, system), actor ID, role, IP address, user agent, action, record type and ID, before/after values (sensitive fields masked), request ID | Test per action | ASVS V16; ISO 8.15; module 11 |
 | AL-2 | Hash chain | One chain per company: `hash = SHA-256(prev_hash ‖ canonical JSON of the row)`; rows added one at a time per company (lock on the chain-head row) | Verify job | ASVS V16 |
 | AL-3 | Anchors | A hash chain shows tampering but does not stop someone with full database rights from rebuilding it. So once a day the worker signs each chain head (Ed25519) and writes it outside the database: Mode B to write-once storage in the Philippines; Mode A to the client's backup location and the client admin's email | Daily verify job; a failure is SEV-1 | ISO 8.15; CC7.2 |
-| AL-4 | Retention and access | Kept for the legal period (planned 10 years; confirm, SEC-PR-4); read by Auditor and Client admin roles; reading and exporting the trail is itself recorded | Tests | ISO 5.33 |
+| AL-4 | Retention and access | Kept for the legal period: 5 years from the day after the related return's deadline (RR 7-2024 §4), longer while a protest or refund is pending (SEC-PR-4); read by Auditor and Client admin roles; reading and exporting the trail is itself recorded | Tests | ISO 5.33 |
 
 ### 3.10 Application logs and monitoring (LG)
 
@@ -160,11 +160,11 @@ The full model is in `docs/threat-models/system.md` (task S0.13), updated each s
 | ID | Requirement | How | Checked by | Maps to |
 |---|---|---|---|---|
 | SC-1 | Packages approved | Every package added by pull request and listed in `docs/dependencies.md` (purpose, licence, maintainers, install scripts, approver); licences limited to an approved list (MIT, Apache-2.0, BSD, ISC; others by approval) | CI licence check | ISO 8.30; SSDF PW.4 |
-| SC-2 | Safe installs | `pnpm install --frozen-lockfile` in CI; dependency install scripts blocked except an approved list; a minimum age (for example 7 days) before a new package version can be installed, with an exception process for security fixes. Set these in `pnpm-workspace.yaml`, checking the exact setting names in the pnpm 12 docs | CI | SSDF PS.1 |
+| SC-2 | Safe installs | `pnpm install --frozen-lockfile` in CI. In `pnpm-workspace.yaml` (pnpm 12; `.npmrc` only for registry and auth): `allowBuilds` lists the only packages whose install scripts may run (replaces `onlyBuiltDependencies`, removed in pnpm 11); `strictDepBuilds: true`; `minimumReleaseAge: 10080` (7 days, in minutes; default is 1440) with `minimumReleaseAgeExclude` for approved urgent security fixes; `trustPolicy: no-downgrade` (default is off); `blockExoticSubdeps: true` | CI | SSDF PS.1 |
 | SC-3 | Known weaknesses | `pnpm audit --audit-level high` and OSV-Scanner on every PR (fail on high/critical); Dependabot security updates; weekly scheduled scan | CI | ISO 8.8 |
 | SC-4 | CI is safe | Actions pinned to full commit SHAs; `permissions: contents: read` by default; no `pull_request_target` that checks out PR code; deploy secrets only in GitHub Environments with required reviewers; CodeQL and gitleaks on every PR | Workflow review; OpenSSF Scorecard | SSDF PO.3 |
 | SC-5 | Repository protected | **Private**; organization two-step required; ruleset on `main` (PR, 1 approval, dismiss stale approvals, required checks, no force push or deletion); CODEOWNERS for sensitive paths; secret scanning push protection; private vulnerability reporting | Settings review each quarter | ISO 8.4; CC8.1 |
-| SC-6 | Releases traceable | Git tag; SBOM (CycloneDX) per release; container images signed (Sigstore cosign) with build provenance (GitHub artifact attestations); release record kept for BIR (D9) | Release checklist | SSDF PS.2, PS.3 |
+| SC-6 | Releases traceable | Git tag; SBOM (CycloneDX) per release; container images signed (Sigstore cosign) with build provenance (GitHub artifact attestations). If attestations are not available for private repositories on the GitHub plan in use (a docs excerpt says they need Enterprise Cloud; re-check), sign with a cosign key pair held in the secrets store and publish SBOM and SHA-256 checksums. Release record kept for BIR (D9) | Release checklist | SSDF PS.2, PS.3 |
 
 ### 3.12 Infrastructure (INF) — staging, Mode B production
 
@@ -173,10 +173,10 @@ The full model is in `docs/threat-models/system.md` (task S0.13), updated each s
 | INF-1 | Server hardening | Ubuntu 24.04 LTS, CIS Level 1 Server; automatic security updates; unused services removed; API and worker run as separate unprivileged users | CIS scan (for example Lynis or CIS-CAT) | ISO 8.9; item 15.2 |
 | INF-2 | Admin access | WireGuard VPN with two-step verification; SSH keys only (ed25519), no root login, no passwords; CloudPanel admin port reachable only through the VPN; sessions logged | Port scan from outside | ISO 8.2, 8.20 |
 | INF-3 | Firewall | Default deny in; only 443 (and 80 to redirect) open, and only from the WAF's addresses; database never reachable from outside | Port scan | ISO 8.20; item 15.2 |
-| INF-4 | WAF and anti-DDoS | A web application firewall and anti-DDoS service in front; no caching of `/api` or documents. **Check its data location**: such services usually process traffic outside the Philippines, which must be cleared under EO 119 along with D-12 | Settings review | Item 15.2, 15.1 |
+| INF-4 | WAF and anti-DDoS | Annex A 15.2 names firewall, anti-DDoS, WAF and anti-malware. Cloudflare's data-localisation regions do not include the Philippines or ASEAN, so: a **WAF run on the Philippine servers** (ModSecurity or Coraza with the OWASP Core Rule Set) and **network-level DDoS protection that does not decrypt traffic** (the Philippine host's or telco's scrubbing). Any WAF/CDN that processes traffic abroad must be disclosed to BIR (RMC 110-2026) and accepted first. No caching of `/api` or documents | Settings review; independent certificate (15.2) | Item 15.2, 15.1 |
 | INF-5 | Anti-malware and file integrity | ClamAV scheduled scans; AIDE file integrity; auditd; fail2ban | Reports | ISO 8.7; item 15.2 |
 | INF-6 | Outbound allowlist | The API and worker may call only BIR, the license server, SMTP, backup storage and NTP | Test from server | ISO 8.20, 8.23 |
-| INF-7 | Data location | All production data, backups and logs in the Philippines (Mode B) | EO 119 assessment | Item 15.1 |
+| INF-7 | Data location | All production data, backups and logs in the Philippines (Mode B). Hostinger has no Philippine location (checked 4 Dec 2026), so production cannot be on Hostinger. EO 119 keeps Confidential data in the Philippines; its implementing guidelines and the certifier for item 15.1 are still unknown | EO 119 assessment | Item 15.1 |
 | INF-8 | Separate environments | Staging and production separate servers, databases, keys and BIR credentials; no production data on staging or developer PCs; staging uses masked or made-up data | Review | ISO 8.31, 8.33 |
 
 ### 3.13 Backup and recovery (BK)
@@ -205,10 +205,10 @@ The client runs EIRS on its own server. Responsibilities are shared and written 
 
 | ID | Requirement | How | Checked by | Maps to |
 |---|---|---|---|---|
-| PR-1 | Roles under the Data Privacy Act | Mode A: the client controls its data; we touch it only through support (MA-5). Mode B: we process for each client under a data processing agreement. Data protection officer named; NPC registration checked against Circular 2022-04 thresholds | DPO records | ISO 5.34; 27018 |
-| PR-2 | Collect only what is needed | Only the discount-claim fields BIR and the law require; sensitive fields encrypted (CR-2) and shown only to roles that need them | Privacy impact assessment before Step 2 | 27018; NPC 2023-06 |
-| PR-3 | Privacy notice and assessment | Privacy impact assessment for invoicing, discounts, API and support access; privacy notice for users | Documents exist | NPC 2023-06 |
-| PR-4 | Retention and deletion | Kept for the tax-law period (to confirm with the tax adviser and BIR), then deleted with a certificate of deletion (module 18) | Deletion procedure test | ISO 8.10; item 17 |
+| PR-1 | Roles under the Data Privacy Act | Mode A: the client controls its data and **registers the system** (NPC Circular 2022-04 §5(B)); we touch it only through support (MA-5). Mode B: we are the client's processor under an **outsourcing agreement** with the 9 clauses of IRR §44(b) and the location of processing (§44(a)); a data sharing agreement is not the right form. We register our hosted system as processor if 2022-04 thresholds apply (250+ employees, sensitive data of 1,000+ people, or likely risk). DPO named | DPO records | ISO 5.34; 27018 |
+| PR-2 | Collect only what is needed | Discount claims keep only **name, ID type and ID number** (plus the child's name for Solo Parent); no ID photocopies or images; no holder TIN (NPC Circular 2026-02, 2 Dec 2026). An individual's TIN and PWD/senior details are treated as sensitive personal information; encrypted (CR-2) and shown only to roles that need them | Test; privacy impact assessment | 27018; NPC 2023-06, 2026-02 |
+| PR-3 | Privacy impact assessment and notice | PIA under **NPC Circular 2026-01** (24 Nov 2026; covers sensitive data, financial data, elderly and PWD data): due about 11 April 2027 for live processing, and before Step 2 for this build. Privacy notice for users. Annual Security Incident Report as processor (Advisory 2026-03) | Documents exist | NPC 2026-01, 2023-06 |
+| PR-4 | Retention and deletion | 5 years from the day after the related return's deadline (RR 7-2024 §4), longer while a protest or refund is pending; then deleted with a certificate of deletion (module 18) | Deletion procedure test | ISO 8.10; item 17 |
 
 ### 3.16 Incidents (IR)
 
@@ -238,7 +238,7 @@ The client runs EIRS on its own server. Responsibilities are shared and written 
 | BIR retries | 1, 5, 15, 60 minutes; alerts at 24 h and 48 h |
 | Backups | 5-minute logs, daily full, monthly restore, RTO 4 h, RPO 15 min |
 | Logs | 12 months (90 days searchable) |
-| Audit trail | Planned 10 years (confirm) |
+| Audit trail | 5 years from the day after the return deadline (longer on hold) |
 
 Values marked "plan" or "confirm" must match the specifications and the SLA (item 9) before filing.
 

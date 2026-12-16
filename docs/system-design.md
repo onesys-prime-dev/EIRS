@@ -11,7 +11,9 @@ How the whole system is built: parts, code layout, how each module works, the ha
 
 Sources: EIRS Technical and Functional Specifications (draft, 15 December 2026, "the specifications"), System Proposal Parts C and D, EIRS Full Plan, EIRS Checklist.xlsx.
 
-**Status of choices.** This design uses the recommended Step 0 decisions (execution plan 1.2: NestJS, Prisma, zod, PDFKit, Recharts, server-side sessions, API keys, GitHub Actions). If a decision changes, update this file in the same pull request. Anything marked **(as reported)** comes from third-party summaries of BIR's files and must be checked against BIR's official EIS documents (task S0.10) before the code that depends on it is merged.
+**Status of choices.** This design uses the recommended Step 0 decisions (execution plan 1.2: NestJS, Prisma, zod, PDFKit, Recharts, server-side sessions, API keys, GitHub Actions) and **Node.js 26 LTS** (decided 16 December 2026). If a decision changes, update this file in the same pull request.
+
+**BIR details** were checked on 16 December 2026 against BIR's own EIS files: API Development Guide **v2.3** (30 Jul 2026), JSON File Format **v2.1** (26 Sep 2026), Certification User Guide v1.2, API Error Solution Table v1.1 (EIS Certification Portal, Downloads posts 1331, 19, 1074) and RMC No. 98-2026. Findings and sources: [research/compliance-verification-2026-12-16.md](research/compliance-verification-2026-12-16.md). Anything still marked **(to confirm)** is not in those files.
 
 ---
 
@@ -110,12 +112,13 @@ The three **added** packages keep critical rules in one place with their own tes
 
 | Purpose | Library |
 |---|---|
-| API framework | `@nestjs/*` (Express adapter) |
-| Database | `prisma`, `@prisma/client` |
+| Runtime | Node.js 26 LTS |
+| API framework | `@nestjs/*` 12 (Express adapter) |
+| Database | `prisma`, `@prisma/client` 7 with `@prisma/adapter-mariadb` and `mariadb` ≥ 3.5.4 (Prisma 7 has no mysql2 adapter). Exact versions pinned: the `prisma` CLI's `latest` tag points to an 8.0 release candidate |
 | Validation | `zod` |
 | Money | `decimal.js` |
 | Password hashing | `@node-rs/argon2` (prebuilt, no install script) |
-| TOTP | `otplib` |
+| TOTP | `otplib` 13 |
 | JWS / JWE for BIR | `jose` |
 | Security headers | `helmet` |
 | Logging | `pino`, `nestjs-pino` |
@@ -187,7 +190,7 @@ Each row says where the module's code lives, its main tables, and the step that 
 | 9 | Tax | tax-engine, api `tax` | tax_rates, discount_rules | 2 |
 | 10 | BIR Reports | api `reports`, documents, worker `render-report` | generated_files | 5 |
 | 11 | Audit Trail | db audit helper, api `audit`, worker `audit-anchor`, `audit-verify` | audit_logs, audit_chain_heads, audit_anchors | 1 |
-| 12 | BIR Transmission | bir-adapter, worker `transmit`, `inquire` | bir_credentials, transmission_batches, transmissions, jobs | 6 |
+| 12 | BIR Transmission | bir-adapter, worker `transmit`, `inquire` | eis_documents, bir_credentials, transmission_batches, transmissions, jobs | 6 |
 | 13 | Security and Access | api `auth`, `common`; crypto | sessions, mfa_recovery_codes, user_tokens, key_versions | 1, 7 |
 | 14 | Monitoring | worker `bir-health`, `queue-age-alerts`; api `status` | system_status, alerts | 6, 9 |
 | 15 | Backup and DR | deploy scripts, worker `backup-check` | backup_runs | 8 |
@@ -248,27 +251,41 @@ Pure function: `compute(input, rules) → result`. No database, no clock. The sa
 
 1. `gross = qty × unit_price`; minus regular line discount.
 2. If the price includes VAT and the line is VATable: `net_of_vat = gross ÷ (1 + rate)`; else `net_of_vat = gross`.
-3. If a special discount claim covers the line:
-   - Discount base is `net_of_vat` where the rule says the sale is VAT-exempt for that buyer (Senior Citizen and PWD: VAT exemption plus 20% discount, as the law requires); otherwise the base is per the rule.
-   - `special_discount = base × rule.rate`. If the line is shared (for example a group meal), only the claimant's share gets the discount.
-   - The line moves from VATable to VAT-exempt where the rule says so.
+3. If a special discount claim covers the line and the product qualifies (rule's eligible flag, not an excluded item):
+   - The discount base is always the VAT-exclusive amount (`net_of_vat`).
+   - `special_discount = base × rule.rate`. If the line is shared (a group meal), only the claimant's share gets it: share = VAT-exclusive amount ÷ number of diners (RMC 38-2012).
+   - If `rule.vat_exempt`: the claimant's share becomes VAT-exempt (Senior Citizen, PWD, Solo Parent).
+   - If `rule.vat_applied_after_discount`: VAT stays and is charged on the discounted amount (National Athletes and Coaches).
+   - If the rule has a cap (for example the 5% grocery discount, ₱125 a week), the discount stops at the cap for this transaction.
+   - Only one special discount per line; a promo discount and a special discount never combine; the higher one applies (RR 7-2010 §5).
 4. Split into `vatable_amount`, `vat_amount = vatable_amount × rate`, `exempt_amount`, `zero_rated_amount`, `line_total`, each rounded half-up to 2 decimals.
+
+**Checks against BIR's examples (₱1,120 VAT-inclusive):** Senior Citizen or PWD pays ₱800; Solo Parent pays ₱900; Athlete or Coach pays ₱896 (₱800 + ₱96 VAT). Group meal ₱4,480 for 4 diners with 1 senior: senior pays ₱800, the other three ₱3,360, bill ₱4,160. These are test cases in `packages/tax-engine/cases/`.
 
 **Totals:** sums of the rounded line values: gross, regular discounts, special discounts, VATable sales, VAT, VAT-exempt sales, zero-rated sales, total amount due.
 
-**Rules are data, not code.** `discount_rules` holds, per category (SC, PWD, NAC, SP) and effective date: discount rate, whether the sale becomes VAT-exempt, which product flags qualify, and any caps. Accounting approves each rule row; the engine just applies it. This matters because the plan marks Athletes/Coaches and Solo Parent rules "to confirm", and rates change by law.
+**Rules are data, not code.** `discount_rules` holds, per category and effective date: rate, VAT treatment, eligible product flag, excluded item flags, cap and cap period. Accounting approves each rule row; the engine just applies it. Seed rows (inactive until approved):
 
-**VAT-class split:** if BIR's format needs one VAT class per invoice (as reported; confirm), the engine returns groups, and issuing creates one invoice per group under one sale reference.
+| Category | Rate | VAT | Eligible | Source |
+|---|---|---|---|---|
+| SC (Senior Citizen) | 20% | Exempt | Medicines, medical, transport, hotels, restaurants, recreation, funeral; not children's meals, party packages, bulk orders, delivery fees | RR 7-2010 |
+| PWD | 20% | Exempt | Same as SC | RR 5-2017 |
+| SP (Solo Parent) | 10% | Exempt | Baby milk, supplements, diapers, prescribed medicines and vaccines for a child aged 6 or under | RR 1-2023 |
+| NAC (Athletes and Coaches) | 20% | VAT on discounted amount | Per RR 13-2020 list | RR 13-2020 |
+| SC_BNPC / PWD_BNPC (groceries) | 5% | Not exempt | Basic necessities and prime commodities; cap ₱125 a week | JAO 24-02 |
+
+**VAT classes and BIR:** one printed invoice may mix VATable, zero-rated and exempt lines (RR 7-2024). BIR's EIS needs **one e-document per transaction class** (01 VATable, 02 zero-rated, 03 exempt, 04 RBE local sales), each with its own EIS unique ID and the same invoice number (API guide v2.3 §5). The engine returns totals per class so issuing can create those e-documents (§7.1).
 
 ### 6.4 Tax decisions Accounting must make before Step 2 ends
 
 | # | Question | Default in this design |
 |---|---|---|
-| T-1 | VAT per line, or once on the invoice total? | Per line, then summed |
-| T-2 | Rounding mode | Half-up, 2 decimals, per line |
-| T-3 | Athletes/Coaches and Solo Parent: rate, VAT exemption, eligible items, caps | Rule rows left inactive until approved |
-| T-4 | Shared purchases (group meals) for SC/PWD | Claimant's equal share, entered by the cashier |
-| T-5 | Can a regular promo discount combine with SC/PWD? | No: the higher one applies (confirm) |
+| T-1 | VAT per line, or once on the invoice total? | Per line, then summed (no BIR rule found) |
+| T-2 | Rounding mode | Half-up, 2 decimals, per line (no BIR rule found) |
+| T-3 | Approve the seed rule rows above against the official RRs (RR 5-2017, RR 13-2020, RR 1-2023, JAO 24-02) | Rows inactive until approved |
+| T-4 | Group meals | **Answered:** VAT-exclusive total ÷ number of diners (RMC 38-2012) |
+| T-5 | Promo plus SC/PWD | **Answered:** never both; the higher applies (RR 7-2010 §5) |
+| T-6 | Weekly grocery cap across separate purchases | Cap applied per transaction only; the seller cannot see other stores' purchases |
 
 Accounting's test cases live in `packages/tax-engine/cases/*.json` (inputs and expected outputs) and run on every change. Property tests (`fast-check`) check that totals always equal the sum of lines and are never negative.
 
@@ -286,13 +303,14 @@ Drafts live in `invoice_drafts` (editable). Issuing **inserts** a new row in `in
 3. Compute with tax-engine using rules effective now (Asia/Manila date)
 4. SELECT … FROM document_series WHERE company_id=? AND branch_id=? AND doc_type=? AND status='active' FOR UPDATE
 5. serial_number = next_number; serial_no = format(prefix, serial_number)
-6. eis_unique_id = birAdapter.makeEisUniqueId(company, issued_at, control_no)   (24 chars, as reported)
-7. Snapshot seller (company + branch) and buyer (customer or walk-in) into the invoice row
-8. content_hash = SHA-256(canonical JSON of the invoice, lines and claims)        (RFC 8785)
-9. INSERT invoices, invoice_items, invoice_discount_claims
+6. Snapshot seller (company + branch) and buyer (customer or walk-in) into the invoice row
+7. content_hash = SHA-256(canonical JSON of the invoice, lines and claims)        (RFC 8785)
+8. INSERT invoices, invoice_items, invoice_discount_claims
+9. For each transaction class present (01 VATable, 02 zero-rated, 03 exempt, 04 RBE):
+      INSERT eis_documents (class totals, eis_unique_id = YYYYMMDD + EIS Cert Number (8) + 8 random [A-Z0-9])
 10. UPDATE document_series SET next_number = next_number + 1
 11. UPDATE invoice_drafts SET status='issued', invoice_id=?
-12. INSERT jobs (render-pdf), jobs (transmit) — unique keys stop duplicates
+12. INSERT jobs (render-pdf); the dispatcher picks up eis_documents in status pending
 13. audit.append('invoice.issue', …)   (locks this company's chain head)
 COMMIT
 ```
@@ -303,9 +321,11 @@ COMMIT
 
 ### 7.2 Cancellation, memos and corrections
 
-- **Cancel** (permission `invoice.cancel`, reason required): inserts a `cancellations` row and sets `invoices.status = cancelled`. The number is kept. If already transmitted, the correction goes to BIR as BIR prescribes (memo or correction invoice; confirm, B7). The design supports both: a memo, or a new invoice with `corrects_invoice_id`.
-- **Credit and debit memos** have their own series, link to the invoice (and optionally to its lines), use the same tax engine, and follow the same issue transaction pattern. A credit memo can never exceed what remains on the invoice after earlier memos.
-- **Manual invoices** (issued on paper during an outage): entered later with `source = manual`, the paper serial number (unique per branch), the paper date as the sale date and the entry time stored separately. They are queued for BIR like any other invoice.
+- **BIR has no cancel or void service** (API guide v2.3). Issued e-invoices are never deleted or altered (RMC 98-2026).
+- **Cancel** (permission `invoice.cancel`, reason required): inserts a `cancellations` row and sets `invoices.status = cancelled`; the number is kept. Allowed only **before** any of its e-documents reached BIR. After that, the correction is a credit memo.
+- **Credit memo** (BIR document type 03): own series, linked to the invoice (and optionally its lines), carries BIR's correction code and the original's EIS unique ID, same tax engine and issue pattern. It can never exceed what remains on the invoice after earlier memos.
+- **Increases** go on a **new invoice** that references the original. **Debit memos** (type 02) are off by default: JSON v2.1 removes type 02 although guide v2.3 still lists it. A setting turns them on if BIR confirms.
+- **Outage invoices** (RMC 98-2026): during downtime the taxpayer issues a BIR-authorized manual invoice. Afterwards EIRS issues a **replacement e-invoice** from the normal e-invoice series, storing the manual invoice number and date (`replaces_manual_invoice_no`, `replaces_manual_invoice_date`); it is transmitted like any other. A reconciliation report lists manual invoices and their replacements.
 
 ### 7.3 Sales views
 
@@ -313,7 +333,16 @@ Sales lists and summaries read issued invoices, memos and cancellations. A memo 
 
 ### 7.4 Documents (PDF)
 
-- The `render-pdf` job draws the PDF with PDFKit from the **issued row only**. The footer has the software name, version and release (module 16) and any BIR-required accreditation text.
+- The `render-pdf` job draws the PDF with PDFKit from the **issued row only**.
+- Required content (RR 7-2024 §6(B)):
+  - **Seller:** registered name; "VAT Reg TIN" or "Non-VAT Reg TIN" with branch code; branch address.
+  - **Document:** a title containing the word **"Invoice"**, printed prominently; serial number printed prominently; date.
+  - **Buyer:** name, address and TIN. Mandatory on VAT invoices for sales of ₱1,000 or more to a VAT-registered buyer; blank lines otherwise.
+  - **Lines and VAT:** quantity, unit cost, description; VATable, VAT, zero-rated and exempt breakdown with the "VAT-Exempt Sale" and "Zero-rated Sale" labels.
+  - **Special discount:** a block with the ID type and number, the discount and the VAT-exemption breakdown, and a signature line (none for online sales). Solo Parent invoices also show the child's name.
+  - **Footer:** the Acknowledgement Certificate (or PTU) number, the approved series range and the date issued, plus the software name, version and release (module 16).
+- A reprint is marked **"REPRINT"**.
+- Supplementary documents print **"THIS DOCUMENT IS NOT VALID FOR CLAIM OF INPUT TAX"**.
 - PDF metadata dates are set to the issue time, so re-rendering gives the same bytes. The PDF's SHA-256 is stored in `document_files`.
 - `GET …/pdf` serves the stored file, or renders it on the spot if the job has not run yet. Downloads are audited.
 - The layout and field list are a template in `packages/documents/templates/`, because BIR's final field list is still to confirm (specifications 9.2).
@@ -334,46 +363,55 @@ interface BirAdapter {
 }
 ```
 
-- Versioned by BIR guide version (`v2_0/`), so a new BIR guide is a new folder, not edits everywhere.
-- Crypto (as reported): random AES-256 session key sent encrypted with BIR's public key; each document signed JWS RS256 with the taxpayer's key; batch encrypted with the session key; signed request headers. Implemented with `jose` and Node `crypto` only.
+- Versioned by BIR guide version (`v2_3/`), so a new BIR guide is a new folder, not edits everywhere.
+- **Login** (guide v2.3): the client makes a random 32-character key and sends it with the user ID and password, encrypted with BIR's RSA public key. BIR returns an **auth token (valid 6 hours) and its own session key**.
+- **Headers** on every call: `accreditationId` (the EIS Cert Number), `applicationId`, `datetime`, and `authToken` after login, plus a signature keyed with the application key (login) or the session key (after).
+- **Signing:** each document is signed RSA PKCS#1 v1.5 with SHA-256 (RS256) using the taxpayer's key.
+- **Encryption:** each batch is encrypted AES-256-CBC with PKCS5 padding using the session key, with the IV taken as BIR's sample code takes it (first 16 characters of the key). This is BIR's prescribed scheme, kept inside the adapter as a recorded exception to SEC-CR-5.
+- Built with `jose` and Node `crypto` only.
+- **Limits:** 1–100 documents per batch; 1–1,000 lines per document; on the certification portal, **one call every 10 seconds** per application (error E19).
+- **Results:** batch receipt gives a reference; final registration comes "within the next business day", by inquiry or by callback (an HTTP **PUT** to our endpoint).
+- **Live sending:** accepted only from **up to 4 whitelisted IP addresses** per application; the production URL is sent by BIR after the Permit to Transmit, which applies only on the Commissioner's directive (RMC 98-2026).
 - Credentials come from a `CredentialResolver`: in Mode A the client's own; in Mode B per company, or the ESP's if BIR says so (B7). Private keys are decrypted only inside the worker, in memory (SEC-KM-3).
 - `environment`: `certification` (eis-cert.bir.gov.ph) or `live`. Switching a company to live needs a recorded Permit to Transmit, a step-up login by the client admin, and is audited.
 
 ### 8.2 Sending pipeline (worker)
 
+The unit of sending is an **e-document** (`eis_documents` row: one per invoice or credit memo per transaction class).
+
 ```
-transmit job (per document, unique key = doc id)
-  → transmission_status: pending
-dispatcher (every 10 s, per company and environment)
-  → claim up to 100 pending docs (SKIP LOCKED); clock check; login or reuse token
-  → buildPayload → re-check content_hash against the stored row (stop if different: SEV-1)
+dispatcher (every 10 s per company and environment; certification portal: max one BIR call per 10 s)
+  → claim up to 100 pending e-documents (SKIP LOCKED); clock check (stop if off by more than 10 minutes)
+  → login or reuse token (renew before 6 h)
+  → buildPayload → re-check content_hash against the stored invoice (stop if different: SEV-1)
   → sign each → encrypt batch → submitBatch
-  → store transmission_batches (BIR reference) and one transmissions row per doc (attempt_no)
-  → transmission_status: sent_awaiting_result; schedule inquiry job (30 s, then backoff)
-inquiry job
-  → SUC001: accepted; store BIR reference; transmitted_at; webhook event; status Transmitted
+  → store transmission_batches (BIR reference) and one transmissions row per e-document (attempt_no)
+  → status: received (BIR has it; this is what the 3-day rule needs); schedule inquiry (60 s, then backoff)
+inquiry job (or callback PUT)
+  → SUC001: registered; store BIR reference; webhook event
   → SYN003 (duplicate ID): treat as received, then confirm by inquiry
-  → retry class (timeout, 5xx, token expired): back to pending with next_attempt_at
-  → fix_and_retry (e.g. ERR001 seller TIN not registered): failed_needs_action; alert client admin
-  → permanent (format error): failed_needs_action; alert our on-call (it is our bug)
+  → retry class (timeout, 5xx, E-codes for token/session): back to pending with next_attempt_at
+  → fix_and_retry (ERR001 seller TIN, ERR006 cert number, credentials): failed_needs_action; alert client admin
+  → permanent (SYN004 format, ERR002 date, ERR004 totals, ERR011–015): failed_needs_action; alert our on-call
 ```
 
 - **Retry waits:** 1, 5, 15, 60 minutes, then every 60 minutes until accepted. The EIS unique ID never changes, so a resend can never create a second BIR record.
 - **Lost reply:** a timeout after sending counts as "unknown". The next step is always an inquiry, never a blind resend.
-- **Age alerts:** `queue-age-alerts` runs every 15 minutes and alerts at 24 hours and 48 hours waiting (BIR's limit is 3 days, as reported).
+- **Age alerts:** `queue-age-alerts` runs every 15 minutes and alerts when an e-document has not reached **received** after 24 hours and 48 hours (BIR's limit is 3 calendar days, RR 8-2022 and RMC 110-2026). Waiting for final registration (up to the next business day) does not raise these alerts.
 - **Callback** (optional, decision C15): if used, `POST /bir/callback` checks BIR's signature and feeds the same result handler as inquiry. Inquiry stays as a backup.
 - **Test data never goes live:** sandbox companies (section 10.3) are bound to the fake BIR or the certification portal only; the dispatcher refuses otherwise.
 
 ### 8.3 Transmission status (shown to users)
 
-| `transmission_status` | Screen label (specifications 9.1) |
+| `eis_documents.status` | Screen label (specifications 9.1) |
 |---|---|
-| `pending`, `sending`, `sent_awaiting_result` | Issued, waiting for BIR |
-| `accepted` | Transmitted (with BIR reference) |
+| `pending`, `sending` | Issued, waiting for BIR |
+| `received` | Sent to BIR (batch reference), awaiting registration |
+| `registered` | Transmitted (with BIR reference) |
 | `retrying` | Transmission failed (retrying) |
 | `failed_needs_action` | Transmission failed (needs action), with the reason |
 
-Document status (`issued`, `cancelled`) is kept separate from transmission status.
+An invoice's transmission status shown on screen is the **least advanced** of its e-documents. Document status (`issued`, `cancelled`) is kept separate.
 
 ### 8.4 Online / Offline / Degraded indicator (item 11)
 
@@ -533,13 +571,13 @@ The package is stored encrypted at rest. It downloads over an authenticated link
 
 ## 15. Blocked until BIR answers
 
-| Item | Blocks | Until then |
+**Resolved on 16 December 2026** (BIR files and RMC 98-2026): EIS API guide v2.3 and JSON v2.1; EIS unique ID format; invoice title and fields (RR 7-2024); VAT-class split (per e-document); no BIR cancel service; offline issuing (replacement e-invoice). The fake BIR follows guide v2.3; real certification tests still run from staging.
+
+| Still open | Blocks | Until then |
 |---|---|---|
-| EIS API guide, JSON format | bir-adapter real implementation | Build against fake-bir and `fake-bir-assumptions.md` |
-| EIS unique ID format | Issue step 6 | Generator behind the adapter interface; placeholder format in tests |
-| Invoice fields, titles, serial rules | PDF template, payload, series format | Templates and settings, not hard-coded |
-| VAT-class split | Issue may create several invoices | Flag off; engine supports groups |
-| Cancellation after transmission | Section 7.2 | Both paths built behind a setting |
-| Special-category report formats | Report layouts | Spec 9.3 columns as templates |
-| Offline issuing rules | Indicator wording, deadlines | Issue while offline; deadlines as settings |
+| Debit memo (type 02) in production | Debit memos | Off by default (§7.2) |
+| Special-category sales book column layouts | Report layouts | Specifications 9.3 columns as templates |
+| Deadline for replacement e-invoices after downtime | Alert timing | Setting, default 3 days |
 | Mode B credentials (ESP or client) | CredentialResolver | Per-company credentials |
+| Production URL and IP whitelist | Live sending | Certification environment only |
+| JSON v2.1 is marked "proposed changes" | Payload | Follow v2.1; watch the portal |
