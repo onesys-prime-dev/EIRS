@@ -21,6 +21,7 @@ import { InvoiceEditorPage, ReplacementEditorPage } from './pages/invoice-editor
 import { InvoiceViewPage } from './pages/invoice-view';
 import { ApiKeysPage, WebhooksPage } from './pages/integration';
 import { ExportPage } from './pages/export';
+import { LicensePage } from './pages/license';
 import { InvoicesPage } from './pages/invoices';
 import { MePage } from './pages/me';
 import { MemosPage, MemoViewPage, NewMemoPage } from './pages/memos';
@@ -160,6 +161,10 @@ const router = createBrowserRouter([
                   {
                     element: <RequirePermission permission="export.full" />,
                     children: [{ path: '/settings/export', element: <ExportPage /> }],
+                  },
+                  {
+                    element: <RequirePermission permission="license.manage" />,
+                    children: [{ path: '/settings/license', element: <LicensePage /> }],
                   },
                   { path: '*', element: <NotFound /> },
                 ],

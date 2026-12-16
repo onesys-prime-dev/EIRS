@@ -42,6 +42,8 @@ import { ImportRunner } from './modules/uploads/import-runner.service.js';
 import { UploadsController } from './modules/uploads/uploads.controller.js';
 import { ExportController } from './modules/exports/export.controller.js';
 import { ExportService } from './modules/exports/export.service.js';
+import { LicenseController } from './modules/system/license.controller.js';
+import { LicenseService } from './common/license.service.js';
 
 /** Every controller of the screens' API and the client API. The route test walks this list. */
 export const CONTROLLERS = [
@@ -67,6 +69,7 @@ export const CONTROLLERS = [
   WebhooksController,
   UploadsController,
   ExportController,
+  LicenseController,
   ClientApiController,
 ];
 
@@ -98,6 +101,7 @@ export class AppModule {
         PosSalesService,
         ImportRunner,
         ExportService,
+        LicenseService,
         { provide: APP_GUARD, useClass: AuthGuard },
         { provide: APP_FILTER, useClass: ErrorsFilter },
       ],

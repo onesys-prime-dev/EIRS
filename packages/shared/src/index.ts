@@ -6,3 +6,4 @@ export * from './tax.js';
 export * from './time.js';
 export * from './api-actions.js';
 export * from './webhook-events.js';
+export * from './license.js';

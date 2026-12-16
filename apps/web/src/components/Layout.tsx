@@ -29,6 +29,12 @@ function NavItem({ to, children }: { to: string; children: string }) {
   );
 }
 
+const LICENCE_STATUS = {
+  valid: 'Current',
+  grace: 'Expired; still usable while the licence server cannot be reached',
+  lapsed: 'Lapsed: read-only',
+};
+
 export function VersionLine() {
   const v = useVersion();
   if (!v.data) return null;
@@ -41,6 +47,7 @@ export function VersionLine() {
 
 export function AboutDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const v = useVersion();
+  const license = useMe().data?.license;
   return (
     <Dialog open={open} title="About" onClose={onClose}>
       <dl className="grid grid-cols-2 gap-2 text-sm">
@@ -53,7 +60,7 @@ export function AboutDialog({ open, onClose }: { open: boolean; onClose: () => v
         <dt className="text-slate-500">Mode</dt>
         <dd>{v.data?.mode === 'B' ? 'Subscription service' : 'Installed at the client'}</dd>
         <dt className="text-slate-500">Licence</dt>
-        <dd>Shown from Step 8</dd>
+        <dd>{license ? LICENCE_STATUS[license] : 'Covered by the subscription'}</dd>
       </dl>
       <div className="flex justify-end">
         <Button variant="secondary" onClick={onClose}>
@@ -101,6 +108,13 @@ export function Layout() {
           className="bg-red-700 px-4 py-1 text-center text-sm font-semibold text-white"
         >
           TEST AREA: nothing made here is a real invoice.
+        </p>
+      )}
+      {data.memberships.find((m) => m.companyId === data.activeCompanyId)?.accessMode ===
+        'read_only' && (
+        <p role="note" className="bg-amber-100 px-4 py-1 text-center text-sm text-amber-900">
+          {data.license === 'lapsed' ? 'The licence has lapsed. ' : ''}This company is read-only:
+          you can view and export, but not make or change records.
         </p>
       )}
       <header className="flex flex-wrap items-center gap-4 border-b border-slate-200 bg-white px-4 py-2">
@@ -168,6 +182,9 @@ export function Layout() {
           {can('apikey.manage') && <NavItem to="/settings/api">API keys</NavItem>}
           {can('webhook.manage') && <NavItem to="/settings/webhooks">Webhooks</NavItem>}
           {can('export.full') && <NavItem to="/settings/export">Data export</NavItem>}
+          {can('license.manage') && data.license && (
+            <NavItem to="/settings/license">Licence</NavItem>
+          )}
         </nav>
         <main className="min-w-0 flex-1 p-6">
           <Outlet />

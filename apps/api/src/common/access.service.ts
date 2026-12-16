@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { PrismaClient } from '@eirs/db';
 import type { Permission } from '@eirs/shared';
 import { PRISMA } from '../config.js';
+import { LicenseService } from './license.service.js';
 
 export interface Membership {
   companyId: string;
@@ -14,7 +15,10 @@ export interface Membership {
 /** Loads a user's role and permissions in a company from the seeded tables (SEC-AZ-2). */
 @Injectable()
 export class AccessService {
-  constructor(@Inject(PRISMA) private readonly db: PrismaClient) {}
+  constructor(
+    @Inject(PRISMA) private readonly db: PrismaClient,
+    @Inject(LicenseService) private readonly licenses: LicenseService,
+  ) {}
 
   async membership(userId: string, companyId: string): Promise<Membership | null> {
     const m = await this.db.userMembership.findUnique({
@@ -30,7 +34,7 @@ export class AccessService {
       roleCode: m.role.code,
       branchId: m.branchId,
       permissions: new Set(m.role.permissions.map((rp) => rp.permission.code as Permission)),
-      accessMode: m.company.accessMode,
+      accessMode: await this.licenses.accessMode(m.company.accessMode),
     };
   }
 }

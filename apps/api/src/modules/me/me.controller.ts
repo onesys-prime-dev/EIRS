@@ -5,6 +5,7 @@ import type { PrismaClient } from '@eirs/db';
 import { AppError } from '@eirs/shared';
 import { CONFIG, PRISMA, type AppConfig } from '../../config.js';
 import { AccessService } from '../../common/access.service.js';
+import { LicenseService } from '../../common/license.service.js';
 import { AuditService } from '../../common/audit.service.js';
 import { auth, ctx } from '../../common/context.js';
 import { setSessionCookie } from '../../common/cookies.js';
@@ -37,6 +38,7 @@ export class MeController {
     @Inject(AuthService) private readonly authService: AuthService,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(PasskeysService) private readonly passkeys: PasskeysService,
+    @Inject(LicenseService) private readonly licenses: LicenseService,
   ) {}
 
   /** Changing how you sign in needs a recent step-up (SEC-AU-3). */
@@ -91,7 +93,10 @@ export class MeController {
       },
       orderBy: { createdAt: 'asc' },
     });
+    const license = await this.licenses.state();
     return {
+      /** Null where no licence applies (our hosted service). */
+      license: license.enforced ? license.status : null,
       user: {
         id: user.id,
         email: user.email,
@@ -99,14 +104,16 @@ export class MeController {
         mfaEnabled: Boolean(user.mfaEnabledAt),
         lastLoginAt: user.lastLoginAt,
       },
-      memberships: memberships.map((m) => ({
-        companyId: m.companyId,
-        companyName: m.company.tradeName ?? m.company.registeredName,
-        accessMode: m.company.accessMode,
-        sandbox: Boolean(m.company.sandboxOf),
-        role: m.role.code,
-        branchId: m.branchId,
-      })),
+      memberships: await Promise.all(
+        memberships.map(async (m) => ({
+          companyId: m.companyId,
+          companyName: m.company.tradeName ?? m.company.registeredName,
+          accessMode: await this.licenses.accessMode(m.company.accessMode),
+          sandbox: Boolean(m.company.sandboxOf),
+          role: m.role.code,
+          branchId: m.branchId,
+        })),
+      ),
       activeCompanyId: a.companyId,
       role: a.roleCode,
       branchId: a.branchId,

@@ -5,10 +5,16 @@ import { runAuditAnchor } from './audit-anchor.js';
 import { runAuditVerify, type ChainProblem } from './audit-verify.js';
 import { runCleanup } from './cleanup.js';
 import { runFieldKeyRotate } from './field-key-rotate.js';
+import { runLicenseCheck } from './license-check.js';
 import { runWebhookDeliver } from './webhook-deliver.js';
 
 export type JobName =
-  'audit-anchor' | 'audit-verify' | 'cleanup' | 'webhook-deliver' | 'field-key-rotate';
+  | 'audit-anchor'
+  | 'audit-verify'
+  | 'cleanup'
+  | 'webhook-deliver'
+  | 'field-key-rotate'
+  | 'license-check';
 
 /** SEV-1 (security-baseline §7): the on-call person is paged from this log event. */
 function chainBroken(job: JobName, problems: ChainProblem[]): never {
@@ -48,6 +54,12 @@ export async function runJob(name: JobName, db: PrismaClient, cfg: WorkerConfig)
     }
     case 'field-key-rotate': {
       const r = await runFieldKeyRotate(db, cfg.fieldKeys);
+      logger.info({ job: name, ...r, ms: Date.now() - started }, 'job done');
+      return;
+    }
+    case 'license-check': {
+      if (!cfg.license) return;
+      const r = await runLicenseCheck(db, { ...cfg.license, version: cfg.version });
       logger.info({ job: name, ...r, ms: Date.now() - started }, 'job done');
       return;
     }

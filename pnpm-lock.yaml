@@ -275,6 +275,12 @@ importers:
 
   apps/fake-bir: {}
 
+  apps/license-server:
+    dependencies:
+      '@eirs/crypto':
+        specifier: workspace:*
+        version: link:../../packages/crypto
+
   apps/web:
     dependencies:
       '@eirs/shared':

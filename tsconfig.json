@@ -9,6 +9,7 @@
     { "path": "packages/bir-adapter" },
     { "path": "apps/api" },
     { "path": "apps/worker" },
+    { "path": "apps/license-server" },
     { "path": "apps/web" }
   ]
 }

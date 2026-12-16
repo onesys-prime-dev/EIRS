@@ -39,12 +39,21 @@ export interface AppConfig {
   softwareName: string;
   softwareVersion: string;
   release: string;
+  /** PEM of our licence key, built into client releases. Empty: licensing is not enforced. */
+  licensePublicKey: string | null;
+  /** Made by the installer; a licence file is bound to it. */
+  installationId: string;
 }
 
 function key32(name: string): Buffer<ArrayBuffer> {
   const b = Buffer.from(requireEnv(name), 'base64');
   if (b.length < 32) throw new Error(`${name} must be at least 32 bytes (base64)`);
   return b;
+}
+
+function readIfSet(path: string | undefined): string | null {
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- path from the operator's settings
+  return path ? readFileSync(path, 'utf8') : null;
 }
 
 function packageVersion(): string {
@@ -100,8 +109,13 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     softwareName: 'EIRS',
     softwareVersion: process.env.EIRS_VERSION ?? packageVersion(),
     release: process.env.EIRS_RELEASE ?? 'dev',
+    licensePublicKey: readIfSet(process.env.LICENSE_PUBLIC_KEY_FILE),
+    installationId: process.env.INSTALLATION_ID ?? 'development',
     ...overrides,
   };
+  if (production && cfg.mode === 'A' && !cfg.licensePublicKey) {
+    throw new Error('LICENSE_PUBLIC_KEY_FILE is required on a client server');
+  }
   if (production && !cfg.appOrigin.startsWith('https://')) {
     throw new Error('APP_ORIGIN must be https in production');
   }

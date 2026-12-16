@@ -66,6 +66,8 @@ beforeAll(async () => {
     fieldKeys: KeyRing.fromEnv(randomBytes(32).toString('base64')),
     anchorDir: await mkdtemp(join(tmpdir(), 'eirs-anchors-')),
     anchorKey: { id: `test-${uuidv7()}`, privateKey, publicKey },
+    license: null,
+    version: '0.1.0',
   };
 });
 

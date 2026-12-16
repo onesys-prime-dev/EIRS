@@ -5,6 +5,7 @@ import { AppError, uuidv7 } from '@eirs/shared';
 import { AuditService } from '../../common/audit.service.js';
 import { auth, companyId } from '../../common/context.js';
 import { RequirePermission } from '../../common/decorators.js';
+import { LicenseService } from '../../common/license.service.js';
 import { TenantDb } from '../../common/tenant-db.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 
@@ -100,6 +101,7 @@ export class CompanyController {
   constructor(
     @Inject(TenantDb) private readonly tdb: TenantDb,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(LicenseService) private readonly licenses: LicenseService,
   ) {}
 
   // ───────── company ─────────
@@ -156,7 +158,8 @@ export class CompanyController {
 
   @Post('branches')
   @RequirePermission('company.manage')
-  createBranch(@Body(new ZodPipe(BranchCreate)) b: z.infer<typeof BranchCreate>) {
+  async createBranch(@Body(new ZodPipe(BranchCreate)) b: z.infer<typeof BranchCreate>) {
+    await this.licenses.checkNewBranch();
     return this.tdb.get().$transaction(async (tx) => {
       const by = auth().user.id;
       const row = await tx.branch.create({

@@ -20,6 +20,7 @@ import type { PrismaClient, TenantClient } from '@eirs/db';
 import { AppError } from '@eirs/shared';
 import { apiClient } from '../../common/context.js';
 import { ApiKey, Public } from '../../common/decorators.js';
+import { LicenseService } from '../../common/license.service.js';
 import { TenantDb } from '../../common/tenant-db.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { CONFIG, PRISMA, type AppConfig } from '../../config.js';
@@ -96,6 +97,7 @@ export class ClientApiController {
     @Inject(PosSalesService) private readonly sales: PosSalesService,
     @Inject(InvoiceService) private readonly invoices: InvoiceService,
     @Inject(DocumentsService) private readonly documents: DocumentsService,
+    @Inject(LicenseService) private readonly licenses: LicenseService,
   ) {}
 
   /** 201 for a new invoice; 200 when this reference was already issued with the same content. */
@@ -198,7 +200,7 @@ export class ClientApiController {
       name: this.cfg.softwareName,
       version: this.cfg.softwareVersion,
       environment: k.environment,
-      companyAccess: company.accessMode,
+      companyAccess: await this.licenses.accessMode(company.accessMode),
       bir: { sending: 'not_available', waiting },
       keyExpiresAt: k.expiresAt,
       actions: [...k.actions],

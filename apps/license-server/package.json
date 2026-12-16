@@ -1,0 +1,14 @@
+{
+  "name": "@eirs/license-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Our side only: issues and renews signed licence files. No invoice data",
+  "type": "module",
+  "scripts": {
+    "start": "node dist/main.js",
+    "license": "tsx --conditions=@eirs/source src/main.ts"
+  },
+  "dependencies": {
+    "@eirs/crypto": "workspace:*"
+  }
+}

@@ -13,6 +13,22 @@ export interface WorkerConfig {
   /** Where anchors are written outside the database (SEC-AL-3). */
   anchorDir: string;
   anchorKey: { id: string; privateKey: KeyObject; publicKey: KeyObject };
+  /** Client-installed servers only, and only when a licence server is set. */
+  license: { publicKey: KeyObject; serverUrl: string; installationId: string } | null;
+  version: string;
+}
+
+function licenseSettings(mode: 'A' | 'B'): WorkerConfig['license'] {
+  const keyFile = process.env.LICENSE_PUBLIC_KEY_FILE;
+  const serverUrl = process.env.LICENSE_SERVER_URL;
+  if (mode !== 'A' || !keyFile || !serverUrl) return null;
+  if (!serverUrl.startsWith('https://')) throw new Error('LICENSE_SERVER_URL must be https');
+  return {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- path from the operator's settings
+    publicKey: createPublicKey(readFileSync(fromRepo(keyFile))),
+    serverUrl,
+    installationId: process.env.INSTALLATION_ID ?? 'development',
+  };
 }
 
 export function fromRepo(p: string): string {
@@ -29,9 +45,12 @@ export function loadAnchorKey(file: string, id: string): WorkerConfig['anchorKey
 
 export function loadWorkerConfig(): WorkerConfig {
   loadEnv();
+  const mode = process.env.EIRS_MODE === 'B' ? 'B' : 'A';
   return {
+    license: licenseSettings(mode),
+    version: process.env.EIRS_VERSION ?? '0.1.0',
     database: process.env.DB_TARGET === 'test' ? process.env.DB_TEST_NAME : process.env.DB_NAME,
-    mode: process.env.EIRS_MODE === 'B' ? 'B' : 'A',
+    mode,
     fieldKeys: KeyRing.fromEnv(
       process.env.FIELD_ENCRYPTION_KEYS ?? process.env.FIELD_ENCRYPTION_KEY,
       process.env.FIELD_ENCRYPTION_ACTIVE,

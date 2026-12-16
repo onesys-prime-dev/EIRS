@@ -21,3 +21,6 @@ packages/db/src/generated/
 
 # Worker output on developer PCs (audit anchors)
 var/
+
+# Licence server records (our customer list)
+licenses.json

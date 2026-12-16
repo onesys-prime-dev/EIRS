@@ -31,7 +31,10 @@ const STATUS = {
   expired: 'Deleted after 7 days',
 };
 
-const megabytes = (bytes: string) => `${(Number(bytes) / 1_048_576).toFixed(1)} MB`;
+const fileSize = (bytes: string) =>
+  Number(bytes) < 1_048_576
+    ? `${Math.ceil(Number(bytes) / 1024)} KB`
+    : `${(Number(bytes) / 1_048_576).toFixed(1)} MB`;
 
 export function ExportPage() {
   const qc = useQueryClient();
@@ -83,7 +86,7 @@ export function ExportPage() {
                       </div>
                     )}
                   </td>
-                  <td>{j.size ? megabytes(j.size) : '—'}</td>
+                  <td>{j.size ? fileSize(j.size) : '—'}</td>
                   <td>{formatDateTime(j.expiresAt)}</td>
                   <td>{formatDateTime(j.downloadedAt)}</td>
                   <td className="text-right">

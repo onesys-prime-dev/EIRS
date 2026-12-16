@@ -11,6 +11,7 @@ import { CONFIG, PRISMA, type AppConfig } from '../config.js';
 import type { ApiClientState } from './context.js';
 import { logger } from './logger.js';
 import { RateLimiter } from './rate-limit.js';
+import { LicenseService } from './license.service.js';
 
 /** Actions that change nothing, so a read-only company still allows them. */
 const READING: ReadonlySet<ApiAction> = new Set(['invoice.read', 'invoice.pdf', 'product.read']);
@@ -37,6 +38,7 @@ export class ApiKeyService {
   constructor(
     @Inject(PRISMA) private readonly db: PrismaClient,
     @Inject(CONFIG) private readonly cfg: AppConfig,
+    @Inject(LicenseService) private readonly licenses: LicenseService,
   ) {
     this.failures = new RateLimiter(cfg.apiKeyFailuresPerIpPerMinute, 60_000);
   }
@@ -77,7 +79,11 @@ export class ApiKeyService {
 
     const actions = new Set(key.allowedActions as ApiAction[]);
     if (action && !actions.has(action)) throw new AppError('ACTION_NOT_ALLOWED');
-    if (action && !READING.has(action) && key.company.accessMode !== 'active') {
+    if (
+      action &&
+      !READING.has(action) &&
+      (await this.licenses.accessMode(key.company.accessMode)) !== 'active'
+    ) {
       throw new AppError('COMPANY_READ_ONLY');
     }
     // At most one write a minute for each key.

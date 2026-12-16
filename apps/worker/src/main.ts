@@ -26,6 +26,11 @@ const scheduler = new Scheduler(
       run: () => runJob('cleanup', db, cfg),
     },
     {
+      name: 'license-check',
+      next: (n) => nextDailyPht(2, 15, n),
+      run: () => runJob('license-check', db, cfg),
+    },
+    {
       name: 'webhook-deliver',
       next: (n) => new Date(n.getTime() + 10_000),
       run: () => runJob('webhook-deliver', db, cfg),

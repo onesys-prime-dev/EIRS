@@ -100,6 +100,8 @@ export function errorText(e: unknown): string {
 // ───────── response types (match apps/api) ─────────
 
 export interface Me {
+  /** Null where no licence applies (our hosted service). */
+  license: 'valid' | 'grace' | 'lapsed' | null;
   user: {
     id: string;
     email: string;

@@ -511,6 +511,8 @@ model License {
   expiresAt     DateTime      @map("expires_at") @db.DateTime(3)
   lastCheckAt   DateTime?     @map("last_check_at") @db.DateTime(3)
   lastCheckOkAt DateTime?     @map("last_check_ok_at") @db.DateTime(3)
+  /// The licence server answered that it will not renew: no grace for that.
+  refusedAt     DateTime?     @map("refused_at") @db.DateTime(3)
   status        LicenseStatus
 
   @@map("licenses")
