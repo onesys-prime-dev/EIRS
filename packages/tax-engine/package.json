@@ -1,0 +1,17 @@
+{
+  "name": "@eirs/tax-engine",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Tax engine: pure functions, no I/O (system-design 6.3)",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@eirs/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ]
+}

@@ -1,5 +1,21 @@
 {
   "name": "@eirs/shared",
   "version": "0.0.0",
-  "private": true
+  "private": true,
+  "description": "Schemas, enums, permission matrix, error codes, Money and Quantity types",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@eirs/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "decimal.js": "10.6.0",
+    "zod": "4.6.7"
+  }
 }

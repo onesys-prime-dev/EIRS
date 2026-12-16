@@ -1,0 +1,37 @@
+-- Rights of the running app (eirs_app) on one EIRS schema. data-model §11; SEC-DB-2.
+-- Run by an administrator after every migration that adds tables: `pnpm db:admin grants`.
+-- The script first revokes everything from the app user, then runs this file once per schema
+-- with {{db}} and {{app}} filled in. Keep this file in step with data-model §11.
+
+-- Editable tables
+GRANT SELECT, INSERT, UPDATE ON {{db}}.companies TO {{app}};
+GRANT SELECT, INSERT, UPDATE ON {{db}}.branches TO {{app}};
+GRANT SELECT, INSERT, UPDATE ON {{db}}.users TO {{app}};
+GRANT SELECT, INSERT, UPDATE ON {{db}}.user_memberships TO {{app}};
+GRANT SELECT, INSERT, UPDATE ON {{db}}.support_grants TO {{app}};
+GRANT SELECT, INSERT, UPDATE ON {{db}}.licenses TO {{app}};
+GRANT SELECT, INSERT, UPDATE, DELETE ON {{db}}.sessions TO {{app}};
+GRANT SELECT, INSERT, UPDATE, DELETE ON {{db}}.user_tokens TO {{app}};
+-- Recovery codes: marked used, or replaced as a set when the user makes new ones.
+GRANT SELECT, INSERT, DELETE ON {{db}}.mfa_recovery_codes TO {{app}};
+GRANT UPDATE (used_at) ON {{db}}.mfa_recovery_codes TO {{app}};
+
+-- Number series: only the counter and status change after set-up (triggers check the rest).
+GRANT SELECT, INSERT ON {{db}}.document_series TO {{app}};
+GRANT UPDATE (next_number, first_used_at, status, end_number, updated_at, updated_by)
+  ON {{db}}.document_series TO {{app}};
+
+-- Audit trail: insert-only.
+GRANT SELECT, INSERT ON {{db}}.audit_logs TO {{app}};
+GRANT SELECT, INSERT ON {{db}}.audit_anchors TO {{app}};
+GRANT SELECT, INSERT ON {{db}}.audit_chain_heads TO {{app}};
+GRANT UPDATE (last_seq, last_hash, updated_at) ON {{db}}.audit_chain_heads TO {{app}};
+
+-- Fixed by migrations and the seed.
+GRANT SELECT ON {{db}}.roles TO {{app}};
+GRANT SELECT ON {{db}}.permissions TO {{app}};
+GRANT SELECT ON {{db}}.role_permissions TO {{app}};
+GRANT SELECT ON {{db}}.system_settings TO {{app}};
+GRANT SELECT ON {{db}}.key_versions TO {{app}};
+GRANT SELECT ON {{db}}.backup_runs TO {{app}};
+GRANT SELECT ON {{db}}._prisma_migrations TO {{app}};

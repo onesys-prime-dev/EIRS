@@ -1,0 +1,17 @@
+{
+  "name": "@eirs/crypto",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Field encryption, blind index, key ring, API key hashing",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@eirs/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ]
+}

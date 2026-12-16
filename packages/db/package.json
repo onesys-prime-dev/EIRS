@@ -1,5 +1,36 @@
 {
   "name": "@eirs/db",
   "version": "0.0.0",
-  "private": true
+  "private": true,
+  "description": "Database schema, migrations, grants, triggers, company filter, audit helper, seed",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@eirs/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "prisma",
+    "sql"
+  ],
+  "scripts": {
+    "generate": "prisma generate",
+    "admin": "tsx scripts/admin.ts",
+    "migrate": "prisma migrate deploy && DB_TARGET=test prisma migrate deploy",
+    "migrate:dev": "prisma migrate dev",
+    "seed": "tsx --conditions=@eirs/source scripts/seed.ts && DB_TARGET=test tsx --conditions=@eirs/source scripts/seed.ts",
+    "postinstall": "prisma generate"
+  },
+  "dependencies": {
+    "@prisma/adapter-mariadb": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "mariadb": "3.5.4",
+    "@eirs/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "prisma": "7.10.1"
+  }
 }

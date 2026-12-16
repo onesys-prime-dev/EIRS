@@ -1,5 +1,17 @@
 {
   "name": "@eirs/bir-adapter",
   "version": "0.0.0",
-  "private": true
+  "private": true,
+  "description": "Everything BIR-specific behind one interface (system-design 8)",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@eirs/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ]
 }

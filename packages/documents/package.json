@@ -1,0 +1,17 @@
+{
+  "name": "@eirs/documents",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Invoice, memo and report layouts (PDF, Excel)",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@eirs/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/shared" },
+    { "path": "packages/crypto" },
+    { "path": "packages/db" },
+    { "path": "packages/tax-engine" },
+    { "path": "packages/documents" },
+    { "path": "packages/bir-adapter" }
+  ]
+}

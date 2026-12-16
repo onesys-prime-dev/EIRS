@@ -1,3 +1,32 @@
 packages:
-  - "apps/*"
-  - "packages/*"
+  - 'apps/*'
+  - 'packages/*'
+
+# Supply-chain settings (security-baseline SEC-SC-1, SC-2; execution-plan S0.4)
+
+# Only these packages may run install scripts. Anything else fails the install.
+allowBuilds:
+  '@prisma/engines': true
+  '@swc/core': true
+  esbuild: true
+  prisma: true
+strictDepBuilds: true
+
+# A new package version must be at least 7 days old (in minutes) before it can be installed.
+minimumReleaseAge: 10080
+
+# Refuse a version whose publish trust is weaker than earlier versions (e.g. lost provenance).
+trustPolicy: no-downgrade
+
+# Sub-dependencies may only come from the registry, never from git URLs or tarballs.
+blockExoticSubdeps: true
+
+# Recorded exceptions to the trust policy (docs/dependencies.md, "Exceptions"). Exact versions only.
+trustPolicyExclude:
+  # prisma CLI 7.10.x was published by Prisma's own bot account without provenance; every runtime
+  # Prisma package (client, adapter, engines) of 7.10.1 has provenance. 7.9.1 would bring mariadb
+  # 3.4.5, which has high-severity advisories fixed in 3.5.4. Dev/deploy tool only.
+  - prisma@7.10.1
+
+# Lets package scripts use VAR=value cmd on Windows too.
+shellEmulator: true

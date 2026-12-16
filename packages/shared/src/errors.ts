@@ -1,0 +1,55 @@
+/**
+ * Every error code the system returns (system-design §3.6).
+ * Responses use { "error": { "code", "message", "field", "requestId" } } and never include internal details.
+ */
+export const ERRORS = {
+  AUTH_INVALID: { status: 401, message: 'Email or password is incorrect.' },
+  AUTH_LOCKED: { status: 423, message: 'Too many attempts. Try again later.' },
+  AUTH_MFA_REQUIRED: { status: 401, message: 'Two-step verification is required.' },
+  AUTH_MFA_INVALID: { status: 401, message: 'The code is not valid.' },
+  AUTH_SESSION_EXPIRED: { status: 401, message: 'Your session has ended. Sign in again.' },
+  AUTH_STEP_UP_REQUIRED: { status: 403, message: 'Confirm your password and code to continue.' },
+  CSRF_INVALID: { status: 403, message: 'The request could not be verified. Reload the page.' },
+  PERMISSION_DENIED: { status: 403, message: 'You do not have permission to do this.' },
+  NOT_FOUND: { status: 404, message: 'Not found.' },
+  VALIDATION_FAILED: { status: 422, message: 'Some fields are not valid.' },
+  RATE_LIMITED: { status: 429, message: 'Too many requests. Try again later.' },
+  COMPANY_NOT_SELECTED: { status: 409, message: 'Choose a company first.' },
+  COMPANY_READ_ONLY: {
+    status: 409,
+    message: 'This company is read-only. Viewing and exporting still work.',
+  },
+  SERIES_NOT_SET: {
+    status: 409,
+    message: 'No active number series for this branch and document type.',
+  },
+  SERIES_EXHAUSTED: { status: 409, message: 'The approved number series has run out.' },
+  TOTALS_MISMATCH: { status: 422, message: 'The totals sent do not match the computed totals.' },
+  DUPLICATE_REFERENCE_CONFLICT: {
+    status: 409,
+    message: 'This POS reference was already used with different content.',
+  },
+  DOCUMENT_ALREADY_CANCELLED: { status: 409, message: 'This document is already cancelled.' },
+  CANCEL_NOT_ALLOWED: {
+    status: 409,
+    message: 'BIR has already received this document. Issue a credit memo instead.',
+  },
+  BIR_NOT_CONFIGURED: { status: 409, message: 'BIR sending is not set up for this company.' },
+  LICENSE_INVALID: { status: 403, message: 'The license is not valid.' },
+  INTERNAL: { status: 500, message: 'Something went wrong. Quote the request ID to support.' },
+} as const satisfies Record<string, { status: number; message: string }>;
+
+export type ErrorCode = keyof typeof ERRORS;
+
+export class AppError extends Error {
+  readonly status: number;
+  constructor(
+    readonly code: ErrorCode,
+    readonly field?: string,
+    message?: string,
+  ) {
+    super(message ?? ERRORS[code].message);
+    this.name = 'AppError';
+    this.status = ERRORS[code].status;
+  }
+}

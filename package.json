@@ -2,15 +2,36 @@
   "name": "eirs",
   "version": "0.0.0",
   "private": true,
+  "type": "module",
   "packageManager": "pnpm@12.11.2",
   "engines": {
-    "node": ">=24 <25"
+    "node": ">=26 <27"
   },
   "scripts": {
     "dev": "pnpm -r --parallel --if-present dev",
-    "build": "pnpm -r --if-present build",
-    "test": "pnpm -r --if-present test",
-    "lint": "pnpm -r --if-present lint",
-    "audit:deps": "pnpm audit --prod"
+    "build": "tsc -b && pnpm -r --if-present build",
+    "typecheck": "tsc -b",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:db": "vitest run --config vitest.db.config.ts",
+    "db:admin": "pnpm --filter @eirs/db admin",
+    "db:migrate": "pnpm --filter @eirs/db migrate",
+    "db:seed": "pnpm --filter @eirs/db seed",
+    "audit:deps": "pnpm audit --prod --audit-level high"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "^26.6.11",
+    "eslint": "10.16.0",
+    "eslint-plugin-security": "4.2.1",
+    "fast-check": "4.11.0",
+    "globals": "17.15.0",
+    "prettier": "3.10.2",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0",
+    "vitest": "5.1.2"
   }
 }
