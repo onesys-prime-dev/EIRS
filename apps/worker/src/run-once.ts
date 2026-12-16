@@ -4,7 +4,13 @@ import { loadWorkerConfig } from './config.js';
 import { runJob, type JobName } from './jobs/index.js';
 import { logger } from './logger.js';
 
-const NAMES: JobName[] = ['audit-anchor', 'audit-verify', 'cleanup', 'webhook-deliver'];
+const NAMES: JobName[] = [
+  'audit-anchor',
+  'audit-verify',
+  'cleanup',
+  'webhook-deliver',
+  'field-key-rotate',
+];
 const name = process.argv[2] as JobName | undefined;
 if (!name || !NAMES.includes(name)) {
   console.error(`Usage: job <${NAMES.join(' | ')}>`);

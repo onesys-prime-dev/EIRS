@@ -4,9 +4,11 @@ import { logger } from '../logger.js';
 import { runAuditAnchor } from './audit-anchor.js';
 import { runAuditVerify, type ChainProblem } from './audit-verify.js';
 import { runCleanup } from './cleanup.js';
+import { runFieldKeyRotate } from './field-key-rotate.js';
 import { runWebhookDeliver } from './webhook-deliver.js';
 
-export type JobName = 'audit-anchor' | 'audit-verify' | 'cleanup' | 'webhook-deliver';
+export type JobName =
+  'audit-anchor' | 'audit-verify' | 'cleanup' | 'webhook-deliver' | 'field-key-rotate';
 
 /** SEV-1 (security-baseline §7): the on-call person is paged from this log event. */
 function chainBroken(job: JobName, problems: ChainProblem[]): never {
@@ -42,6 +44,11 @@ export async function runJob(name: JobName, db: PrismaClient, cfg: WorkerConfig)
       if (r.delivered + r.retrying + r.failed > 0) {
         logger.info({ job: name, ...r, ms: Date.now() - started }, 'job done');
       }
+      return;
+    }
+    case 'field-key-rotate': {
+      const r = await runFieldKeyRotate(db, cfg.fieldKeys);
+      logger.info({ job: name, ...r, ms: Date.now() - started }, 'job done');
       return;
     }
     case 'cleanup': {
