@@ -98,12 +98,13 @@ Session cookie + CSRF header on changes. All responses `Cache-Control: no-store`
 | Method | Path | Permission | Notes |
 |---|---|---|---|
 | GET, POST, PATCH, DELETE | `/api/drafts[/:id]` | `invoice.create` | Only drafts can be changed or discarded |
-| POST | `/api/drafts/:id/issue` | `invoice.issue` | Issue transaction (system-design 7.1) |
-| GET | `/api/invoices` | `invoice.view` | Filters: dates, branch, customer, status, transmission status, serial, source |
-| GET | `/api/invoices/:id` | `invoice.view` | Includes history: transmissions, memos, cancellation, audit entries |
-| GET | `/api/invoices/:id/pdf` | `document.download` | Audited |
-| POST | `/api/invoices/:id/email` | `document.download` | Audited |
-| POST | `/api/invoices/:id/cancel` | `invoice.cancel` | Reason required |
+| GET | `/api/drafts/options` | `invoice.create` | Branches the user may issue from (cashiers have no `company.view`) |
+| POST | `/api/drafts/:id/issue` | `invoice.issue` | Issue transaction (system-design 7.1). Optional `expectedTotalDue`: refused if the server computes another total |
+| GET | `/api/invoices` | `invoice.view` | Filters: dates, branch, customer, status, serial. Transmission status and source filters arrive with Steps 6 and 7 |
+| GET | `/api/invoices/:id` | `invoice.view` | Lines, claims (ID number masked), e-documents, cancellation, and whether the record still matches its fingerprint. Transmissions and memos arrive with Steps 4 and 6 |
+| GET | `/api/invoices/:id/pdf` | `document.download` | First download is the original, later ones are marked REPRINT. Audited |
+| POST | `/api/invoices/:id/email` | `document.download` | `{ to }`; sends the original PDF. Not for cancelled invoices. Audited |
+| POST | `/api/invoices/:id/cancel` | `invoice.cancel` | Reason required; only while nothing has been sent to BIR |
 | POST | `/api/invoices/replacement` | `invoice.replace_manual` | Issues a replacement e-invoice; manual invoice number and date required |
 | POST | `/api/invoices/:id/memos` | `memo.issue` | Credit memo (debit only if turned on); increases use a new invoice |
 | GET | `/api/memos[/:id]`, `/api/memos/:id/pdf` | `invoice.view` / `document.download` | |
@@ -229,7 +230,7 @@ All reports: period, branch filter, screen + PDF + XLSX, software name and versi
 | Home | Dashboard: sales today and month by branch, waiting for BIR, failed sends, alerts | `/` | All company roles (content by permission) | 5 |
 | Invoices | Invoice list and search | `/invoices` | `invoice.view` | 3 |
 | | New / edit draft: customer picker or walk-in, lines by product, discount claim panel, live tax preview, Issue button | `/invoices/new`, `/drafts/:id` | `invoice.create` | 3 |
-| | Invoice view: PDF preview, print, email, status timeline (issued → transmitted), BIR reference, memos, cancel | `/invoices/:id` | `invoice.view` | 3, 6 |
+| | Invoice view: PDF download (printed from the viewer), email, e-documents and their state, cancel (Step 3); status timeline, BIR reference, memos (Steps 4, 6) | `/invoices/:id` | `invoice.view` | 3, 6 |
 | | Replacement e-invoice for a manual outage invoice; reconciliation list | `/invoices/replacement` | `invoice.replace_manual` | 4 |
 | Memos | Memo list; new memo from an invoice; memo view | `/memos`, `/invoices/:id/memo` | `invoice.view` / `memo.issue` | 4 |
 | Sales | Sales list; daily and monthly summary | `/sales` | `sales.view` | 4 |

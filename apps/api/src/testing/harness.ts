@@ -31,7 +31,7 @@ export let cfg: AppConfig;
 export let base: string;
 export const mailer = new MemoryMailer();
 
-export async function startApp(): Promise<void> {
+export async function startApp(overrides: Partial<AppConfig> = {}): Promise<void> {
   cfg = loadConfig({
     // Test-only keys: nothing from a real installation is used here.
     fieldKeys: KeyRing.fromEnv(randomBytes(32).toString('base64')),
@@ -41,6 +41,7 @@ export async function startApp(): Promise<void> {
     documentsDir: await mkdtemp(join(tmpdir(), 'eirs-docs-')),
     loginPerIpPerMinute: 1000,
     mfaPerUserPer5Min: 1000,
+    ...overrides,
   });
   prisma = createPrismaClient({
     role: 'app',

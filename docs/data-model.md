@@ -172,13 +172,15 @@ Unique: `(user_id, company_id)`.
 ## 4. Drafts (editable)
 
 ### invoice_drafts (co)
-`(branch_id, doc_type, customer_id NULL, buyer_name, buyer_address, buyer_tin enc NULL, notes, status ENUM('draft','issued','discarded'), invoice_id NULL, standard columns)`
+`(branch_id, doc_type, customer_id NULL, buyer_name, buyer_address, buyer_tin enc NULL, buyer_branch_code, notes, status ENUM('draft','issued','discarded'), invoice_id NULL, standard columns)`
 
 ### invoice_draft_items
-`(draft_id, line_no, product_id NULL, description, unit, qty, unit_price, price_includes_vat, tax_type, line_discount, claim_share DECIMAL(7,6) NULL)`
+`(draft_id, line_no, product_id NULL, description, unit, qty, unit_price, price_includes_vat, tax_type, line_discount)`
 
 ### invoice_draft_claims
-`(draft_id, category, id_type, id_number enc, holder_name enc, child_name enc NULL, diners SMALLINT NULL, line_nos JSON)`. Only name, ID type and ID number are kept (NPC Circular 2026-02); never ID images or the holder's TIN.
+`(draft_id, claim_no, category, id_type, id_number enc, holder_name enc, child_name enc NULL, diners SMALLINT NULL, line_nos JSON)`. Only name, ID type and ID number are kept (NPC Circular 2026-02); never ID images or the holder's TIN.
+
+Every child table (draft items and claims, invoice items and claims) carries `company_id`, and its foreign key is `(company_id, parent_id)`, so a row cannot hang under another company's record.
 
 ## 5. Issued documents (insert-only except status columns)
 
@@ -198,15 +200,18 @@ Unique: `(user_id, company_id)`.
 | sale_at | DATETIME(3) | POS sale time; equals `issued_at` for screen sales |
 | issued_at | DATETIME(3) | |
 | references_invoice_id | CHAR(36) NULL | A new invoice that increases an earlier one (7.2) |
-| seller_registered_name, seller_trade_name, seller_tin, seller_branch_code, seller_address, seller_vat_registered | | Snapshot at issue |
+| seller_registered_name, seller_trade_name, seller_business_style, seller_tin, seller_branch_code, seller_address, seller_vat_registered | | Snapshot at issue |
+| permit_no, permit_date | VARCHAR(50), DATE NULL | Acknowledgement Certificate number (or PTI number), as printed |
+| series_from, series_to | VARCHAR(30) | The approved range printed in the footer; `series_to` NULL if no end is set |
 | customer_id | CHAR(36) NULL | |
 | buyer_name, buyer_address, buyer_branch_code | VARCHAR | Snapshot |
 | buyer_tin | enc NULL | |
-| buyer_tin_bidx | bidx NULL | |
-| gross_amount, regular_discount, special_discount, vatable_sales, vat_amount, vat_exempt_sales, zero_rated_sales, total_amount_due | DECIMAL(18,2) | |
+| buyer_tin_bidx | bidx NULL | Same input as `customers.tin_bidx`, so one buyer can be found in both |
+| notes | VARCHAR(500) NULL | Printed |
+| gross_amount, regular_discount, special_discount, vat_removed, vatable_sales, vat_amount, vat_exempt_sales, zero_rated_sales, total_amount_due | DECIMAL(18,2) | |
 | vat_rate | DECIMAL(7,6) | Rate used |
-| content_hash | BINARY(32) | SHA-256 of canonical content |
-| software_version | VARCHAR(20) | Version that issued it |
+| content_hash | BINARY(32) | SHA-256 of the canonical JSON of every locked column of the invoice, its lines and its claims (encrypted columns as stored, so checking needs no key) |
+| software_version, software_release | VARCHAR | Build that issued it |
 | **status** | ENUM('issued','cancelled') | Updatable |
 | **status_changed_at, status_changed_by** | | Updatable |
 | created_at, created_by | | |
@@ -217,7 +222,7 @@ Unique: `(company_id, branch_id, doc_type, serial_number)`. Indexes: `(company_i
 `(invoice_id, line_no, product_id NULL, product_code, description, unit, qty, unit_price, price_includes_vat, tax_type, line_discount, special_discount, vatable_amount, vat_amount, exempt_amount, zero_rated_amount, line_total)`. Unique `(invoice_id, line_no)`.
 
 ### invoice_discount_claims
-`(invoice_id, category, id_type, id_number enc, holder_name enc, child_name enc NULL, diners SMALLINT NULL, discount_amount, vat_exempt_amount, line_nos JSON)`. Same minimum-data rule as drafts (NPC Circular 2026-02). Index `(company_id, category, created_at)` for special-category reports (carries `company_id`).
+`(invoice_id, claim_no, category, id_type, id_number enc, holder_name enc, child_name enc NULL, diners SMALLINT NULL, gross_amount, discount_amount, vat_removed, exempt_sales, net_amount, line_nos JSON)`. Same minimum-data rule as drafts (NPC Circular 2026-02). Index `(company_id, category, created_at)` for special-category reports (carries `company_id`).
 
 ### cancellations (co)
 `(document_type ENUM('invoice','memo'), document_id, reason VARCHAR(500), cancelled_by, cancelled_at)`. One per document (unique).
@@ -229,7 +234,7 @@ Same shape as `invoices` for identity, amounts, hash and status columns, plus `m
 `(memo_id, line_no, invoice_item_id NULL, description, qty, unit_price, tax_type, vatable_amount, vat_amount, exempt_amount, zero_rated_amount, line_total)`.
 
 ### document_files (co)
-`(document_type, document_id, kind ENUM('pdf'), path, sha256 BINARY(32), size, software_version, generated_at)`. Unique `(document_type, document_id, kind)`.
+`(document_type, document_id, kind ENUM('pdf'), path, sha256 BINARY(32), size, software_version, generated_at)`. Unique `(document_type, document_id, kind)`. `path` is relative to `DOCUMENT_DIR`, outside any web folder.
 
 ## 6. BIR transmission
 
@@ -241,8 +246,8 @@ Same shape as `invoices` for identity, amounts, hash and status columns, plus `m
 | trans_class | ENUM('01','02','03','04') | VATable, zero-rated, exempt, RBE local sales |
 | eis_unique_id | CHAR(24) | Unique. `YYYYMMDD` + EIS Cert Number (8) + 8 `[A-Z0-9]` |
 | original_eis_unique_id | CHAR(24) NULL | For credit memos: the corrected e-document |
-| class amounts | DECIMAL(18,2) | Sales, VAT, discounts for this class |
-| content_hash | BINARY(32) | Hash of the payload built from the locked invoice |
+| sales_amount, vat_amount, total_amount | DECIMAL(18,2) | For this class |
+| content_hash | BINARY(32) | Set at issue: SHA-256 over the invoice's hash, the unique ID, class and amounts. The sender (Step 6) re-checks the invoice before building the payload |
 | **status** | ENUM('pending','sending','received','registered','retrying','failed_needs_action') | Updatable |
 | **bir_reference** | VARCHAR(100) NULL | Updatable |
 | **received_at, registered_at, next_attempt_at** | DATETIME(3) NULL | Updatable |
@@ -433,7 +438,7 @@ Creating triggers as `eirs_migrator` (no SUPER) needs `log_bin_trust_function_cr
 Created in migrations as raw SQL:
 
 - `audit_logs`, `audit_anchors`: `BEFORE UPDATE` and `BEFORE DELETE` → `SIGNAL SQLSTATE '45000'`.
-- `invoices`, `memos`: `BEFORE UPDATE` → refuse unless every non-status column is unchanged (`NEW.x <=> OLD.x` for each); refuse `status` going from `cancelled` back to `issued`. `BEFORE DELETE` → refuse.
+- `invoices`, `memos`: `BEFORE UPDATE` → refuse unless every non-status column is unchanged, compared byte for byte (`CAST(NEW.x AS BINARY) <=> CAST(OLD.x AS BINARY)`, so a change of letter case or accent is also refused); refuse `status` going from `cancelled` back to `issued`. `BEFORE DELETE` → refuse.
 - `invoice_items`, `invoice_discount_claims`, `memo_items`, `cancellations`: `BEFORE UPDATE`, `BEFORE DELETE` → refuse.
 - `eis_documents`: `BEFORE UPDATE` → refuse changes to anything but the status columns; `BEFORE DELETE` → refuse.
 - `document_series`: `BEFORE UPDATE` → refuse `next_number` going down; changes to `company_id`, `branch_id` or `doc_type`; changes to `prefix`, `padding`, `start_number` or `first_used_at` once `first_used_at` is set; a closed series going back to active. `BEFORE DELETE` → refuse.

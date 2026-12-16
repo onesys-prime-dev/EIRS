@@ -156,6 +156,7 @@ export class DraftsService {
       include: {
         items: { orderBy: { lineNo: 'asc' } },
         claims: { orderBy: { claimNo: 'asc' } },
+        customer: { select: { name: true } },
       },
     });
     if (!d || (actor.branchLimit && d.branchId !== actor.branchLimit)) {
@@ -170,6 +171,7 @@ export class DraftsService {
       invoiceId: d.invoiceId,
       branchId: d.branchId,
       customerId: d.customerId,
+      customerName: d.customer?.name ?? null,
       buyerName: d.buyerName,
       buyerAddress: d.buyerAddress,
       buyerTin: d.buyerTinEnc

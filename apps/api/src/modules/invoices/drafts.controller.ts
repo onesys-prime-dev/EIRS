@@ -50,6 +50,19 @@ export class DraftsController {
     }));
   }
 
+  /** What the editor needs that a cashier cannot read elsewhere. Declared before :id. */
+  @Get('options')
+  @RequirePermission('invoice.create')
+  async options() {
+    const { branchLimit } = currentActor();
+    const rows = await this.tdb.get().branch.findMany({
+      where: { status: 'active', ...(branchLimit ? { id: branchLimit } : {}) },
+      orderBy: { branchCode: 'asc' },
+      select: { id: true, branchCode: true, name: true },
+    });
+    return { branches: rows };
+  }
+
   @Get(':id')
   @RequirePermission('invoice.create')
   get(@Param(new ZodPipe(IdParam)) p: z.infer<typeof IdParam>) {

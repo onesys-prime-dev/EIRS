@@ -16,6 +16,9 @@ import {
 } from './pages/auth';
 import { BranchesPage, CompanyPage, SeriesPage } from './pages/company';
 import { CustomersPage } from './pages/customers';
+import { InvoiceEditorPage } from './pages/invoice-editor';
+import { InvoiceViewPage } from './pages/invoice-view';
+import { InvoicesPage } from './pages/invoices';
 import { HomePage, MePage } from './pages/me';
 import { ProductsPage } from './pages/products';
 import { TaxPage } from './pages/tax';
@@ -45,7 +48,7 @@ function NotFound() {
   return <p className="p-6 text-sm">Page not found.</p>;
 }
 
-// Routes from api-and-screens §5 (Step 1 and 2 screens).
+// Routes from api-and-screens §5 (Step 1 to 3 screens).
 const router = createBrowserRouter([
   {
     element: <Root />,
@@ -68,6 +71,20 @@ const router = createBrowserRouter([
                 children: [
                   { path: '/', element: <HomePage /> },
                   { path: '/me', element: <MePage /> },
+                  {
+                    element: <RequirePermission permission="invoice.view" />,
+                    children: [
+                      { path: '/invoices', element: <InvoicesPage /> },
+                      { path: '/invoices/:id', element: <InvoiceViewPage /> },
+                    ],
+                  },
+                  {
+                    element: <RequirePermission permission="invoice.create" />,
+                    children: [
+                      { path: '/invoices/new', element: <InvoiceEditorPage /> },
+                      { path: '/drafts/:id', element: <InvoiceEditorPage /> },
+                    ],
+                  },
                   {
                     element: <RequirePermission permission="customer.view" />,
                     children: [{ path: '/customers', element: <CustomersPage /> }],

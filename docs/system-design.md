@@ -303,24 +303,26 @@ Drafts live in `invoice_drafts` (editable). Issuing **inserts** a new row in `in
 **Issue transaction** (`InvoiceService.issue`, one MySQL transaction, READ COMMITTED):
 
 ```
-1. Load draft (company filter), check status = draft and permission invoice.issue
+1. Lock the draft row (FOR UPDATE), check status = draft, company and branch limit
 2. Check company access_mode = active, branch active, BIR settings present
-3. Compute with tax-engine using rules effective now (Asia/Manila date)
+3. Compute with tax-engine using rules effective now (Asia/Manila date);
+   refuse if the total differs from the one the user saw (expectedTotalDue)
 4. SELECT … FROM document_series WHERE company_id=? AND branch_id=? AND doc_type=? AND status='active' FOR UPDATE
 5. serial_number = next_number; serial_no = format(prefix, serial_number)
 6. Snapshot seller (company + branch) and buyer (customer or walk-in) into the invoice row
 7. content_hash = SHA-256(canonical JSON of the invoice, lines and claims)        (RFC 8785)
 8. INSERT invoices, invoice_items, invoice_discount_claims
-9. For each transaction class present (01 VATable, 02 zero-rated, 03 exempt, 04 RBE):
+9. For each transaction class present (01 VATable, 02 zero-rated, 03 exempt; 04 RBE when supported):
       INSERT eis_documents (class totals, eis_unique_id = YYYYMMDD + EIS Cert Number (8) + 8 random [A-Z0-9])
 10. UPDATE document_series SET next_number = next_number + 1
 11. UPDATE invoice_drafts SET status='issued', invoice_id=?
-12. INSERT jobs (render-pdf); the dispatcher picks up eis_documents in status pending
+12. (no job yet: the PDF is made on first request; the Step 6 dispatcher picks up
+    eis_documents in status pending)
 13. audit.append('invoice.issue', …)   (locks this company's chain head)
 COMMIT
 ```
 
-- **Lock order is always: series row, then audit chain head.** Every write path follows it, so no deadlocks.
+- **Lock order is always: draft or invoice row, then series row, then audit chain head.** Every write path follows it, so no deadlocks.
 - A rollback leaves `next_number` untouched, so numbers have no gaps and no duplicates.
 - The concurrency test issues 1,000 invoices in parallel on one series and checks the numbers are exactly 1..1000.
 
@@ -338,7 +340,7 @@ Sales lists and summaries read issued invoices, memos and cancellations. A memo 
 
 ### 7.4 Documents (PDF)
 
-- The `render-pdf` job draws the PDF with PDFKit from the **issued row only**.
+- The PDF is drawn with PDFKit from the **issued rows only**, after they are checked against the fingerprint. A record that no longer matches is logged as SEV1 and never printed.
 - Required content (RR 7-2024 §6(B)):
   - **Seller:** registered name; "VAT Reg TIN" or "Non-VAT Reg TIN" with branch code; branch address.
   - **Document:** a title containing the word **"Invoice"**, printed prominently; serial number printed prominently; date.
@@ -349,8 +351,9 @@ Sales lists and summaries read issued invoices, memos and cancellations. A memo 
 - A reprint is marked **"REPRINT"**.
 - Supplementary documents print **"THIS DOCUMENT IS NOT VALID FOR CLAIM OF INPUT TAX"**.
 - PDF metadata dates are set to the issue time, so re-rendering gives the same bytes. The PDF's SHA-256 is stored in `document_files`.
-- `GET …/pdf` serves the stored file, or renders it on the spot if the job has not run yet. Downloads are audited.
-- The layout and field list are a template in `packages/documents/templates/`, because BIR's final field list is still to confirm (specifications 9.2).
+- The original is drawn on the first download or email and stored under `DOCUMENT_DIR`, outside any web folder. The first download serves it; later downloads are drawn again with "REPRINT", and cancelled invoices with "CANCELLED". Downloads and emails are audited.
+- A stored file that is missing or altered is drawn again and accepted only if it is byte for byte the same. A later layout change cannot reproduce old files, so the document folder is part of the backups.
+- The layout is in `packages/documents/src/invoice-pdf.ts`, kept apart because BIR's final field list is still to confirm (specifications 9.2).
 
 ## 8. BIR transmission (modules 12, 14)
 
@@ -401,6 +404,7 @@ inquiry job (or callback PUT)
 ```
 
 - **Retry waits:** 1, 5, 15, 60 minutes, then every 60 minutes until accepted. The EIS unique ID never changes, so a resend can never create a second BIR record.
+- **Cancelled invoices:** the dispatcher locks the invoice row (the same lock cancelling takes) when it claims its e-documents, and skips cancelled ones, so an invoice cannot be cancelled and sent at the same moment.
 - **Lost reply:** a timeout after sending counts as "unknown". The next step is always an inquiry, never a blind resend.
 - **Age alerts:** `queue-age-alerts` runs every 15 minutes and alerts when an e-document has not reached **received** after 24 hours and 48 hours (BIR's limit is 3 calendar days, RR 8-2022 and RMC 110-2026). Waiting for final registration (up to the next business day) does not raise these alerts.
 - **Callback** (optional, decision C15): if used, `POST /bir/callback` checks BIR's signature and feeds the same result handler as inquiry. Inquiry stays as a backup.

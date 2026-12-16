@@ -256,6 +256,113 @@ export interface Product {
   status: 'active' | 'inactive';
 }
 
+export interface InvoiceRow {
+  id: string;
+  serialNo: string;
+  issuedAt: string;
+  branchId: string;
+  buyerName: string | null;
+  totalAmountDue: string;
+  status: 'issued' | 'cancelled';
+}
+
+export interface DraftRow {
+  id: string;
+  buyer: string | null;
+  lines: number;
+  updatedAt: string;
+}
+
+export interface DraftOptions {
+  branches: { id: string; branchCode: string; name: string }[];
+}
+
+export interface Draft {
+  id: string;
+  status: 'draft' | 'issued' | 'discarded';
+  invoiceId: string | null;
+  branchId: string;
+  customerId: string | null;
+  customerName: string | null;
+  buyerName: string | null;
+  buyerAddress: string | null;
+  buyerTin: string | null;
+  notes: string | null;
+  lines: {
+    productId: string | null;
+    description: string;
+    unit: string;
+    qty: string;
+    unitPrice: string;
+    priceIncludesVat: boolean;
+    taxType: TaxType;
+    lineDiscount: string;
+  }[];
+  claims: {
+    category: DiscountCategory;
+    idType: string;
+    idNumber: string;
+    holderName: string;
+    childName: string | null;
+    diners: number | null;
+    lineNos: number[];
+  }[];
+}
+
+export interface TaxTotals {
+  gross: string;
+  regularDiscount: string;
+  specialDiscount: string;
+  vatRemoved: string;
+  vatableSales: string;
+  vatAmount: string;
+  vatExemptSales: string;
+  zeroRatedSales: string;
+  totalDue: string;
+}
+
+export interface TaxPreview {
+  lines: { lineNo: number; total: string }[];
+  totals: TaxTotals;
+  claims: {
+    category: DiscountCategory;
+    claimIndex: number;
+    discount: string;
+    notApplied: { lineNo: number; reason: string }[];
+  }[];
+}
+
+export interface Invoice {
+  id: string;
+  serialNo: string;
+  issuedAt: string;
+  status: 'issued' | 'cancelled';
+  unchanged: boolean;
+  seller: { name: string; tin: string; address: string; vatRegistered: boolean };
+  buyer: { name: string | null; address: string | null; tin: string | null };
+  notes: string | null;
+  lines: {
+    lineNo: number;
+    description: string;
+    unit: string;
+    qty: string;
+    unitPrice: string;
+    taxType: TaxType;
+    discount: string;
+    total: string;
+  }[];
+  totals: TaxTotals;
+  claims: {
+    category: DiscountCategory;
+    holderName: string;
+    idType: string;
+    idNumber: string;
+    discount: string;
+  }[];
+  eisDocuments: { transClass: string; eisUniqueId: string; total: string; status: string }[];
+  cancellation: { reason: string; cancelledAt: string } | null;
+}
+
 export interface TaxRates {
   current: string | null;
   items: { id: string; system: boolean; vatRate: string; effectiveFrom: string }[];
