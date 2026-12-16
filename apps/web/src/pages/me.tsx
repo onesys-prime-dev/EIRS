@@ -4,7 +4,6 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { del, get, post, type SessionRow } from '../api';
-import { roleName } from '../components/Layout';
 import { Button, Card, ErrorBox, Field, Notice, PageTitle, formatDateTime } from '../components/ui';
 import { useMe } from '../session';
 
@@ -18,24 +17,6 @@ const PasswordForm = z
     message: 'The passwords do not match',
     path: ['confirm'],
   });
-
-export function HomePage() {
-  const me = useMe();
-  const m = me.data?.memberships.find((x) => x.companyId === me.data?.activeCompanyId);
-  return (
-    <>
-      <PageTitle>Home</PageTitle>
-      <Card>
-        <p className="text-sm">
-          Signed in to <strong>{m?.companyName}</strong> as {roleName(me.data?.role)}.
-        </p>
-        <p className="mt-2 text-sm text-slate-600">
-          Sales, items waiting for BIR and alerts appear here from Step 5.
-        </p>
-      </Card>
-    </>
-  );
-}
 
 export function MePage() {
   const me = useMe();

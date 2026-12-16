@@ -41,7 +41,7 @@ Version 1, 16 December 2026. Review at every step gate; each step adds a threat 
 | T-3 | Editing or deleting audit records | TB-4 | Insert-only grants and triggers; per-company hash chain; daily signed anchors stored off-server (AL-2, AL-3) | B (grants, triggers, chain, `audit-anchor` and `audit-verify` jobs; tested). P: copy of anchors to write-once storage (Step 9) and the client's backup location (Step 8) |
 | T-4 | Changing totals in transit from POS | TB-1, /v1 | Server recomputes totals with the tax engine; sent totals must match (`TOTALS_MISMATCH`) | B for screen sales: the server computes all totals (Step 3). P: POS requests (Step 7) |
 | T-5 | Replayed POS request issuing twice | TB-1, /v1 | `pos_reference` unique per company; same body returns the same invoice, a different body gets 409 (API-3) | P (Step 7) |
-| T-6 | Discount abuse by a cashier | App | Discount rules from approved tables; claim details required; special-category reports for review; audit of every claim | B for the rules (Step 2) and for required, encrypted claim details (Step 3). P: reports (Step 5) |
+| T-6 | Discount abuse by a cashier | App | Discount rules from approved tables; claim details required; special-category reports for review; audit of every claim | B for the rules (Step 2) and for required, encrypted claim details (Step 3). B: SC, PWD, NAC and SP reports, each audited (Step 5) |
 | T-7 | Encrypted value copied to another row to reveal or swap data | TB-4 | AES-256-GCM with company, table, column and row ID as authenticated data (CR-2) | B (`packages/crypto`, tests) |
 | T-8 | Malicious dependency or CI change | TB-7 | Approved packages, 7-day release age, build-script allowlist, trust policy, frozen lockfile, pinned actions, CODEOWNERS, gitleaks, OSV, CodeQL (SC-1 to SC-5) | B (settings and workflows); P (repository rules, S0.3) |
 | T-9 | Tampered Mode A update | TB-7 → client | Signed images, verified by `update.sh` (MA-4, SC-6) | P (Step 8) |
@@ -62,7 +62,7 @@ Version 1, 16 December 2026. Review at every step gate; each step adds a threat 
 | I-2 | Database dump or backup leak exposes personal data | TB-4, TB-8 | Field encryption for TINs and claim details (CR-2); encrypted backups (BK-2); keys outside the database (KM-1) | B (TINs and claim details, Steps 2–3); P (backups, Step 8) |
 | I-3 | Secrets in Git, logs or error messages | All | `.env` and `keys/` ignored, gitleaks and push protection (KM-1); log redaction (LG-1); generic errors with a request ID (WEB-3) | B (ignore rules, gitleaks in CI, log redaction, generic errors) |
 | I-4 | Server-side request forgery through webhooks | TB-3 → TB-5 | Address checks against private ranges at send time, no redirects (API-7) | P (Step 7) |
-| I-5 | Spreadsheet formula injection in exports | Client PC | Cells starting with `= + - @` are prefixed (IN-3) | P (Step 5) |
+| I-5 | Spreadsheet formula injection in exports | Client PC | Cells starting with `= + - @`, tab or return are prefixed, and no cell is ever a formula (IN-3) | B (`report.test.ts`, `reports.db.test.ts`) |
 | I-6 | BIR keys leaked from a developer PC | Developer PC | Real BIR and client keys never on developer PCs; `.env` points at the fake BIR (README rules, KM-3) | B (rule, fake BIR) |
 | I-7 | Over-collection of discount data | App | Only name, ID type and ID number (child's name for SP); no ID images, no holder TIN (PR-2, NPC 2026-02) | B (data model); P (screens) |
 

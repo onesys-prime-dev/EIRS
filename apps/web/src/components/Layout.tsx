@@ -140,6 +140,7 @@ export function Layout() {
           {can('invoice.view') && <NavItem to="/memos">Credit memos</NavItem>}
           {can('invoice.replace_manual') && <NavItem to="/replacements">Replacements</NavItem>}
           {can('sales.view') && <NavItem to="/sales">Sales</NavItem>}
+          {can('report.view') && <NavItem to="/reports">Reports</NavItem>}
           {can('customer.view') && <NavItem to="/customers">Customers</NavItem>}
           {can('product.view') && <NavItem to="/products">Products</NavItem>}
           {can('audit.view') && <NavItem to="/audit">Audit trail</NavItem>}
@@ -156,7 +157,7 @@ export function Layout() {
           {can('tax.view') && <NavItem to="/settings/tax">Tax</NavItem>}
           {can('user.view') && <NavItem to="/settings/users">Users and roles</NavItem>}
         </nav>
-        <main className="flex-1 p-6">
+        <main className="min-w-0 flex-1 p-6">
           <Outlet />
         </main>
       </div>

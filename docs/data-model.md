@@ -361,6 +361,8 @@ Index `(status, run_at)`. Done jobs are deleted after 30 days.
 ### generated_files (co)
 `(kind ENUM('report','export','import_result'), path, sha256, size, expires_at, created_at, created_by)`. Files are stored encrypted at rest outside any web folder.
 
+Not created yet: reports are made on request and not kept (the audit trail holds each file's SHA-256). The table comes with exports and uploads.
+
 ## 9. Audit trail
 
 ### audit_logs (insert-only)

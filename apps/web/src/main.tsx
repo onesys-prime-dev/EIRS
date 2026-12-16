@@ -16,12 +16,14 @@ import {
 } from './pages/auth';
 import { BranchesPage, CompanyPage, SeriesPage } from './pages/company';
 import { CustomersPage } from './pages/customers';
+import { DashboardPage } from './pages/dashboard';
 import { InvoiceEditorPage, ReplacementEditorPage } from './pages/invoice-editor';
 import { InvoiceViewPage } from './pages/invoice-view';
 import { InvoicesPage } from './pages/invoices';
-import { HomePage, MePage } from './pages/me';
+import { MePage } from './pages/me';
 import { MemosPage, MemoViewPage, NewMemoPage } from './pages/memos';
 import { ReplacementsPage } from './pages/replacements';
+import { ReportsPage } from './pages/reports';
 import { SalesPage } from './pages/sales';
 import { ProductsPage } from './pages/products';
 import { TaxPage } from './pages/tax';
@@ -72,7 +74,7 @@ const router = createBrowserRouter([
               {
                 element: <Layout />,
                 children: [
-                  { path: '/', element: <HomePage /> },
+                  { path: '/', element: <DashboardPage /> },
                   { path: '/me', element: <MePage /> },
                   {
                     element: <RequirePermission permission="invoice.view" />,
@@ -90,6 +92,13 @@ const router = createBrowserRouter([
                   {
                     element: <RequirePermission permission="sales.view" />,
                     children: [{ path: '/sales', element: <SalesPage /> }],
+                  },
+                  {
+                    element: <RequirePermission permission="report.view" />,
+                    children: [
+                      { path: '/reports', element: <ReportsPage /> },
+                      { path: '/reports/:report', element: <ReportsPage /> },
+                    ],
                   },
                   {
                     element: <RequirePermission permission="invoice.replace_manual" />,

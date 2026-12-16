@@ -116,9 +116,11 @@ Session cookie + CSRF header on changes. All responses `Cache-Control: no-store`
 ### Reports, audit, transmissions, status
 | Method | Path | Permission | Notes |
 |---|---|---|---|
-| GET | `/api/reports/:report?from=&to=&branch=&format=json|pdf|xlsx` | `report.view` (`report.export` for files) | Reports listed in section 4; large ones return a job ID |
-| GET | `/api/files/:id` | owner's permission | Generated files; link expires |
-| GET | `/api/dashboard` | any company role | Content limited by permissions |
+| GET | `/api/reports` | `report.view` | The reports this user may run |
+| GET | `/api/reports/:report?from=&to=&branchId=&period=` | `report.view` | Columns, rows (first 500) and totals. Reports listed in section 4, some need a further permission |
+| GET | `/api/reports/:report/file?…&format=pdf|xlsx` | `report.export` | The file; its SHA-256 is written to the audit trail |
+| GET | `/api/files/:id` | owner's permission | Stored generated files (exports, Step 8); link expires |
+| GET | `/api/dashboard` | `invoice.view` (every company role) | Sales only with `sales.view`, BIR counts only with `transmission.view`; a cashier's branch limit applies |
 | GET | `/api/audit?from=&to=&actor=&action=&entity=` | `audit.view` | |
 | POST | `/api/audit/verify` | `audit.verify` | Starts a chain check; result shown on screen |
 | GET | `/api/transmissions`, `/api/transmissions/:documentId` | `transmission.view` | |
@@ -197,14 +199,14 @@ Worked out with the design's default rules (system-design 6.3; prices include 12
 
 ## 4. Reports (module 10, item 13)
 
-All reports: period, branch filter, screen + PDF + XLSX, software name and version in the footer, generation audited. Column layouts are templates until BIR's prescribed formats are confirmed.
+All reports: screen + PDF + XLSX, software name and version in the footer, generation audited. Most take a period (at most 366 days; 5 years for monthly totals) and a branch filter; the audit trail has no branch and user access has no period. A file holds at most 100,000 rows as XLSX and 5,000 as PDF. Text a spreadsheet could read as a formula is prefixed with `'` (SEC-IN-3). Column layouts are templates until BIR's prescribed formats are confirmed.
 
 | Report | Permission | Source |
 |---|---|---|
 | Sales Summary (daily, monthly, per branch) | `report.view` | invoices, memos, cancellations |
 | Sales Book / Invoice Register (serial order, with status) | `report.view` | invoices |
-| Senior Citizen Sales | `report.view` | invoice_discount_claims (SC), decrypted for the report |
-| PWD Sales | `report.view` | claims (PWD) |
+| Senior Citizen Sales | `report.view` | invoice_discount_claims (SC and SC grocery), decrypted for the report |
+| PWD Sales | `report.view` | claims (PWD and PWD grocery) |
 | National Athletes and Coaches Sales | `report.view` | claims (NAC) |
 | Solo Parent Sales | `report.view` | claims (SP) |
 | Cancelled / Voided Invoices | `report.view` | cancellations |
@@ -230,7 +232,7 @@ All reports: period, branch filter, screen + PDF + XLSX, software name and versi
 | | Forgot and reset password; accept invitation | `/password/forgot`, `/password/reset#<token>`, `/invite#<token>` (the token is in the URL fragment, so it never reaches server logs) | Everyone | 1 |
 | | About panel (name, version, release, licence status) | dialog | Everyone | 1 |
 | | My profile: password, authenticator, recovery codes, sessions | `/me` | Everyone | 1 |
-| Home | Dashboard: sales today and month by branch, waiting for BIR, failed sends, alerts | `/` | All company roles (content by permission) | 5 |
+| Home | Dashboard: sales today and month by branch, last 14 days, waiting for BIR, failed sends, latest invoices; alerts from Step 6 | `/` | All company roles (content by permission) | 5 |
 | Invoices | Invoice list and search | `/invoices` | `invoice.view` | 3 |
 | | New / edit draft: customer picker or walk-in, lines by product, discount claim panel, live tax preview, Issue button | `/invoices/new`, `/drafts/:id` | `invoice.create` | 3 |
 | | Invoice view: PDF download (printed from the viewer), email, e-documents and their state, cancel (Step 3); status timeline, BIR reference, memos (Steps 4, 6) | `/invoices/:id` | `invoice.view` | 3, 6 |
@@ -239,7 +241,7 @@ All reports: period, branch filter, screen + PDF + XLSX, software name and versi
 | Sales | Sales list; daily and monthly summary | `/sales` | `sales.view` | 4 |
 | Master data | Customers list and form | `/customers` | `customer.view` | 2 |
 | | Products list and form | `/products` | `product.view` | 2 |
-| Reports | Report picker; each report with filters and download | `/reports/:report` | `report.view` | 5 |
+| Reports | Report picker; each report with filters and download | `/reports`, `/reports/:report` | `report.view` | 5 |
 | BIR | Transmissions: waiting, failed (with reason), accepted; retry | `/transmissions` | `transmission.view` | 6 |
 | | Alerts | `/alerts` | `transmission.view` | 6 |
 | Audit | Audit trail search; verify chain | `/audit` | `audit.view` | 1 |

@@ -42,6 +42,17 @@ export function onSessionExpired(fn: () => void): () => void {
   return () => expiredListeners.delete(fn);
 }
 
+/** The error the server sent; a session that has ended is announced on the way. */
+function errorFrom(status: number, data: unknown): ApiError {
+  const e = (data as ErrorBody | undefined)?.error;
+  const code = (e?.code && e.code in ERRORS ? e.code : 'INTERNAL') as ErrorCode;
+  if (code === 'AUTH_SESSION_EXPIRED') {
+    setCsrf(null);
+    for (const fn of expiredListeners) fn();
+  }
+  return new ApiError(status, code, e?.message ?? ERRORS[code].message, e?.field, e?.requestId);
+}
+
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = { accept: 'application/json' };
   if (body !== undefined) headers['content-type'] = 'application/json';
@@ -67,21 +78,7 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
   }
   const text = await res.text();
   const data: unknown = text ? JSON.parse(text) : undefined;
-  if (!res.ok) {
-    const e = (data as ErrorBody | undefined)?.error;
-    const code = (e?.code && e.code in ERRORS ? e.code : 'INTERNAL') as ErrorCode;
-    if (code === 'AUTH_SESSION_EXPIRED') {
-      setCsrf(null);
-      for (const fn of expiredListeners) fn();
-    }
-    throw new ApiError(
-      res.status,
-      code,
-      e?.message ?? ERRORS[code].message,
-      e?.field,
-      e?.requestId,
-    );
-  }
+  if (!res.ok) throw errorFrom(res.status, data);
   if (data && typeof data === 'object' && 'csrfToken' in data) {
     setCsrf((data as { csrfToken?: string }).csrfToken);
   }
@@ -469,4 +466,61 @@ export interface DiscountRuleRow {
   effectiveFrom: string;
   active: boolean;
   inForce: boolean;
+}
+
+export interface ReportInfo {
+  id: string;
+  title: string;
+  dated: boolean;
+  byBranch: boolean;
+  byPeriod: boolean;
+}
+
+export interface ReportResult {
+  title: string;
+  company: { name: string };
+  branch: string;
+  period: string | null;
+  columns: { key: string; label: string; type?: 'money' | 'number' | 'text' }[];
+  rows: Record<string, string>[];
+  rowCount: number;
+  totals: Record<string, string> | null;
+  notes: string[];
+}
+
+export interface DashboardDay {
+  date: string;
+  net: string;
+}
+
+export interface Dashboard {
+  today: string;
+  sales: {
+    today: { net: string; invoices: number; vat: string };
+    month: { net: string; invoices: number; vat: string };
+    branches: { id: string; name: string; today: string; month: string }[];
+    days: DashboardDay[];
+  } | null;
+  documents: { waiting: number; failed: number } | null;
+  drafts: number | null;
+  recent: {
+    id: string;
+    serialNo: string;
+    issuedAt: string;
+    buyerName: string | null;
+    totalAmountDue: string;
+    status: 'issued' | 'cancelled';
+  }[];
+}
+
+/** Fetches a file and hands it to the browser to save; an error is shown, not saved. */
+export async function download(path: string): Promise<void> {
+  const res = await fetch(path, { credentials: 'same-origin', cache: 'no-store' });
+  if (!res.ok) throw errorFrom(res.status, await res.json().catch(() => undefined));
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? '';
+  a.click();
+  URL.revokeObjectURL(url);
 }

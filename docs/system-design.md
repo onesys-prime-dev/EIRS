@@ -86,7 +86,7 @@ apps/
 packages/
   shared/             zod schemas, enums, permission matrix, error codes, Money and Quantity types
   tax-engine/         **added**: pure functions, no I/O; used by api (authoritative) and web (preview)
-  documents/          **added**: PDFKit invoice/memo/report layouts, ExcelJS reports, footer with name/version
+  documents/          **added**: PDFKit invoice/memo/report layouts, own XLSX writer (D-16), footer with name/version
   db/                 prisma/schema.prisma, migrations (incl. raw SQL for grants and triggers),
                       tenant extension, seed (made-up data), audit helper
   bir-adapter/        everything BIR-specific behind one interface (section 8)
@@ -122,7 +122,7 @@ The three **added** packages keep critical rules in one place with their own tes
 | JWS / JWE for BIR | `jose` |
 | Security headers | `helmet` |
 | Logging | `pino`, `nestjs-pino` |
-| PDF / Excel | `pdfkit`, `exceljs` |
+| PDF | `pdfkit` (Excel output is written in `packages/documents`, D-16) |
 | CSV | `csv-parse`, `csv-stringify` |
 | Email | `nodemailer` |
 | Schedules | `node-cron` |
@@ -188,7 +188,7 @@ Each row says where the module's code lives, its main tables, and the step that 
 | 7 | Supplementary Documents | api `memos` | memos, memo_items | 4 |
 | 8 | Sales | api `sales` | reads issued documents | 4 |
 | 9 | Tax | tax-engine, api `tax` | tax_rates, discount_rules | 2 |
-| 10 | BIR Reports | api `reports`, documents, worker `render-report` | generated_files | 5 |
+| 10 | BIR Reports | api `reports`, documents | made on request; each one audited | 5 |
 | 11 | Audit Trail | db audit helper, api `audit`, worker `audit-anchor`, `audit-verify` | audit_logs, audit_chain_heads, audit_anchors | 1 |
 | 12 | BIR Transmission | bir-adapter, worker `transmit`, `inquire` | eis_documents, bir_credentials, transmission_batches, transmissions, jobs | 6 |
 | 13 | Security and Access | api `auth`, `common`; crypto | sessions, mfa_recovery_codes, user_tokens, key_versions | 1, 7 |
@@ -439,7 +439,7 @@ An invoice's transmission status shown on screen is the **least advanced** of it
 | `bir-health` | Every 60 s | Indicator |
 | `queue-age-alerts` | Every 15 min | 24 h / 48 h alerts |
 | `render-pdf` | On issue | Section 7.4 |
-| `render-report` | On request (large reports) | PDF/XLSX to `generated_files` |
+| `render-report` | Not built: reports are made on request, up to 100,000 rows (5,000 as PDF). Add it if real volumes need more | PDF/XLSX to `generated_files` |
 | `webhook-deliver` | On BIR result, cancel | Signed POST; retries 1, 5, 15, 60 min, then hourly for 24 h |
 | `import` | On upload | Section 10.4 |
 | `build-export` | On request | Section 11.1 |
