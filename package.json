@@ -23,7 +23,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@types/node": "^26.6.11",
+    "@types/node": "26.6.11",
     "eslint": "10.16.0",
     "eslint-plugin-security": "4.2.1",
     "fast-check": "4.11.0",

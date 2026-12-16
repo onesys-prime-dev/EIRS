@@ -38,7 +38,7 @@ Conventions (see [system-design.md §3](system-design.md#3-cross-cutting-rules))
 | sandbox_of | CHAR(36) NULL | FK companies: this is a sandbox for that company |
 | standard columns | | |
 
-Unique: `(tin, head_office_branch_code)` where `sandbox_of IS NULL`.
+Unique: `(tin, head_office_branch_code)` where `sandbox_of IS NULL`. MySQL has no partial indexes, so this is a stored generated column `production_key` (TIN + branch code, NULL for sandboxes) with a unique key.
 
 ### branches (co)
 | Column | Type | Notes |
@@ -82,6 +82,7 @@ Unique: `(company_id, branch_id, doc_type, active_flag)`, where `active_flag` is
 | locked_until | DATETIME(3) NULL | |
 | last_login_at | DATETIME(3) NULL | |
 | is_platform_staff | BOOLEAN | Mode B staff |
+| platform_role_id | CHAR(36) NULL | FK roles (scope `platform`): ESP admin or ESP support. NULL for client users |
 
 ### roles, permissions, role_permissions
 Seeded and fixed in v1 (from [api-and-screens.md §1](api-and-screens.md#1-permissions-and-roles)). `roles(id, code, name, scope ENUM('company','platform'))`; `permissions(id, code, description)`; `role_permissions(role_id, permission_id)` composite primary key. Changed only by migrations.
@@ -351,7 +352,8 @@ Index `(status, run_at)`. Done jobs are deleted after 30 days.
 |---|---|---|
 | id | BIGINT AUTO_INCREMENT PK | |
 | company_id | CHAR(36) NULL | NULL = platform chain |
-| seq | BIGINT | Per-company sequence; unique `(company_id, seq)` |
+| company_key | VARCHAR(36) | Company ID, or `platform`; the chain the row belongs to (same key as `audit_chain_heads`) |
+| seq | BIGINT | Per-chain sequence; unique `(company_key, seq)`. Not `(company_id, seq)`: MySQL treats NULLs as distinct in unique keys, so that would not protect the platform chain |
 | occurred_at | DATETIME(3) | |
 | actor_type | ENUM('user','api_client','system','staff') | |
 | actor_id | CHAR(36) NULL | |
@@ -422,7 +424,11 @@ Created by `packages/db/sql/grants.sql`, run by an administrator once per enviro
 | `bir_credentials` | ✓ | ✓ | `status` | ✗ |
 | `backup_runs` | ✓ | ✗ | ✗ | ✗ |
 
-MySQL column-level UPDATE grants enforce the "status columns only" rule.
+MySQL column-level UPDATE grants enforce the "status columns only" rule. `mfa_recovery_codes`: SELECT, INSERT, DELETE (a new set replaces the old) and UPDATE on `used_at` only. `document_series` UPDATE also covers `end_number` (a newly approved range end).
+
+Foreign keys use `ON UPDATE RESTRICT` (IDs never change; MySQL also refuses `CASCADE` on a column used by a stored generated column). Child rows that name a branch carry a composite key `(company_id, branch_id)` → `branches(company_id, id)`, so a row cannot point at another company's branch.
+
+Creating triggers as `eirs_migrator` (no SUPER) needs `log_bin_trust_function_creators = ON`, which is safe with row-based binary logs; `pnpm db:admin setup` sets it on developer PCs and the server runbook sets it in `my.cnf`.
 
 ## 12. Triggers (second lock, SEC-DB-3)
 
@@ -432,7 +438,8 @@ Created in migrations as raw SQL:
 - `invoices`, `memos`: `BEFORE UPDATE` → refuse unless every non-status column is unchanged (`NEW.x <=> OLD.x` for each); refuse `status` going from `cancelled` back to `issued`. `BEFORE DELETE` → refuse.
 - `invoice_items`, `invoice_discount_claims`, `memo_items`, `cancellations`: `BEFORE UPDATE`, `BEFORE DELETE` → refuse.
 - `eis_documents`: `BEFORE UPDATE` → refuse changes to anything but the status columns; `BEFORE DELETE` → refuse.
-- `document_series`: `BEFORE UPDATE` → refuse `next_number` going down, and changes to `prefix`, `padding` or `start_number` once `first_used_at` is set.
+- `document_series`: `BEFORE UPDATE` → refuse `next_number` going down; changes to `company_id`, `branch_id` or `doc_type`; changes to `prefix`, `padding`, `start_number` or `first_used_at` once `first_used_at` is set; a closed series going back to active. `BEFORE DELETE` → refuse.
+- `audit_chain_heads`: `BEFORE UPDATE` → refuse unless `last_seq` goes up; `BEFORE DELETE` → refuse.
 
 A test in `packages/db` runs each forbidden statement as `eirs_app`, and again as `eirs_migrator` for the triggers, and expects failure.
 

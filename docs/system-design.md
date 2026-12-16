@@ -61,7 +61,7 @@ One code base runs both modes. `EIRS_MODE=A` (client-installed, one company, lic
 
 ## 2. Code layout
 
-pnpm workspace, TypeScript `strict` everywhere, Node 24 LTS.
+pnpm workspace, TypeScript `strict` everywhere, Node 26 LTS.
 
 ```
 apps/

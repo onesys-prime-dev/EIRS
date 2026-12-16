@@ -1,0 +1,10 @@
+# Reviews required for these paths (SEC-SC-5). Create the team in the organization first (S0.3).
+*                               @onesys-prime-dev/eirs-maintainers
+/.github/                       @onesys-prime-dev/eirs-maintainers
+/pnpm-workspace.yaml            @onesys-prime-dev/eirs-maintainers
+/packages/crypto/               @onesys-prime-dev/eirs-maintainers
+/packages/db/sql/               @onesys-prime-dev/eirs-maintainers
+/packages/db/prisma/migrations/ @onesys-prime-dev/eirs-maintainers
+/packages/bir-adapter/          @onesys-prime-dev/eirs-maintainers
+/packages/tax-engine/           @onesys-prime-dev/eirs-maintainers
+/docs/security-baseline.md      @onesys-prime-dev/eirs-maintainers

@@ -10,8 +10,11 @@ Local development on Windows with Laragon. Made-up data only: production data is
 | apps/api | Node.js + TypeScript REST API |
 | apps/worker | Background worker: BIR sending, retries, backups |
 | apps/fake-bir | Fake BIR EIS server for local tests (port 4000) |
-| packages/shared | Types and input-check rules shared by screens and API |
-| packages/db | Database schema and migrations |
+| packages/shared | Money type, permission matrix, error codes, input-check rules shared by screens and API |
+| packages/db | Database schema, migrations, grants, triggers, seed |
+| packages/crypto | Field encryption, blind index, API key hashing |
+| packages/tax-engine | VAT and discount calculations (pure functions) |
+| packages/documents | Invoice, memo and report layouts |
 | packages/bir-adapter | Everything specific to BIR's format and connection |
 | deploy | Server set-up, PM2 config, Docker files for Mode A |
 | docs | Specifications, approved packages, runbooks |
@@ -20,28 +23,35 @@ Local development on Windows with Laragon. Made-up data only: production data is
 
 1. Install Laragon. Stop XAMPP or any other Apache/MySQL first (ports 80, 443, 3306).
 2. Start Laragon: Apache, MySQL 8.4, Mailpit.
-3. Install Node.js 24 LTS and pnpm (version is pinned in `package.json`). Use the VS Code terminal: Laragon's own terminal puts its Node 22 first.
-4. Run once: `git config core.longpaths true`
-5. Create the databases in HeidiSQL (Laragon > Database), with your own password:
-
-   ```sql
-   CREATE DATABASE eirs_dev  CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
-   CREATE DATABASE eirs_test CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
-   CREATE USER 'eirs_app'@'localhost' IDENTIFIED BY '<password>';
-   GRANT ALL PRIVILEGES ON eirs_dev.*  TO 'eirs_app'@'localhost';
-   GRANT ALL PRIVILEGES ON eirs_test.* TO 'eirs_app'@'localhost';
-   ```
-
-6. Copy `.env.example` to `.env` and fill it in. Make the development keys:
+3. Install Node.js 26 LTS and pnpm (version is pinned in `package.json`). Use the VS Code terminal: Laragon's own terminal puts its Node 22 first. If the PC keeps another Node version as its default, unzip the Node 26 Windows zip into `C:\laragon\bin\nodejs\` and put that folder first on `PATH` in the terminal you build from.
+4. Run once: `git config --global core.longpaths true`, then clone the repo into `C:\laragon\www\eirs`.
+5. Copy `.env.example` to `.env` and fill it in. Make the development keys:
 
    ```sh
    mkdir keys
    openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out keys/dev-jws-private.pem
    openssl pkey -in keys/dev-jws-private.pem -pubout -out keys/dev-jws-public.pem
-   node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"   # FIELD_ENCRYPTION_KEY
+   node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"   # run once for each of FIELD_ENCRYPTION_KEY, BLIND_INDEX_KEY, API_KEY_PEPPER, SESSION_SECRET
+   node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"      # run once for each of DB_PASSWORD, DB_MIGRATOR_PASSWORD
    ```
 
-7. Clone into `C:\laragon\www\eirs`, then `pnpm install` and `pnpm dev`. After moving the folder, delete `node_modules` and run `pnpm install` again.
+6. Run `pnpm install`.
+7. Set up the database. The admin user (Laragon's `root`) creates the schemas and two users; the app never uses root:
+
+   ```sh
+   pnpm db:admin setup    # schemas eirs_dev, eirs_test, eirs_shadow; users eirs_migrator and eirs_app
+   pnpm db:migrate        # runs migrations as eirs_migrator, on eirs_dev and eirs_test
+   pnpm db:admin grants   # gives eirs_app only the rights in packages/db/sql/grants.sql
+   pnpm db:seed           # roles and permissions
+   ```
+
+   | User | Used by | Rights |
+   |---|---|---|
+   | `eirs_migrator` | Migrations and the seed only | Owns the schemas; cannot grant |
+   | `eirs_app` | The API and the worker | Data only: insert-only on issued records and the audit trail, column-level updates elsewhere (data-model §11) |
+
+   `setup` also turns on `log_bin_trust_function_creators` (needed for the migrator to create triggers without SUPER; safe with row-based binary logs). Run `pnpm db:admin grants` again after any migration that adds tables.
+8. Check everything: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:db`. Then `pnpm dev`. 
 
 ## Local addresses
 
@@ -58,3 +68,17 @@ Local development on Windows with Laragon. Made-up data only: production data is
 - The repo lives in `C:\laragon\www\eirs`. Laragon publishes every folder in `www` as a website, so the `.htaccess` file blocks all web access to this folder. Never delete it; check that http://eirs.test/.env shows 403 Forbidden.
 - Never commit `.env` or `keys/`. Real BIR and client keys never go on a developer PC.
 - `.env` on a developer PC always points BIR_BASE_URL at the fake BIR server.
+
+## Checks
+
+| Command | What it runs | In CI |
+|---|---|---|
+| `pnpm lint` | ESLint with security rules and bans | ✓ |
+| `pnpm format:check` | Prettier | ✓ |
+| `pnpm typecheck` | TypeScript, strict | ✓ |
+| `pnpm test` | Unit tests (no database) | ✓ |
+| `pnpm test:db` | Database tests: grants and triggers refuse forbidden statements | ✓ (MySQL 8.4 service) |
+| `pnpm audit --audit-level high` | Known vulnerabilities | ✓ |
+| — | CodeQL, gitleaks, OSV-Scanner | ✓ (`security.yml`, also weekly) |
+
+After moving the folder, delete `node_modules` and run `pnpm install` again.

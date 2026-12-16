@@ -83,6 +83,7 @@ export default tseslint.config(
       '**/*.config.ts',
       '**/*.config.mjs',
       'eslint.config.mjs',
+      'deploy/**/*.mjs',
     ],
     ...tseslint.configs.disableTypeChecked,
   },

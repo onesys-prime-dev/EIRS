@@ -1,0 +1,84 @@
+# Checks on every pull request and on main (execution-plan S0.6).
+# Actions are pinned to full commit SHAs; the tag is in the comment. Dependabot keeps them current.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Lint, types, unit tests, audit, licences
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run format:check
+      - run: pnpm run lint --max-warnings 0
+      - run: pnpm run typecheck
+      - run: pnpm run test
+      - run: pnpm audit --audit-level high
+      - run: pnpm licenses list --json | node deploy/ci/check-licenses.mjs
+
+  database:
+    name: Migrations, grants and database locks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      mysql:
+        # mysql:8.4 pinned by digest
+        image: mysql@sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b134676ac
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root-only
+        ports: ['127.0.0.1:3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -pci-root-only"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      # Throwaway values for a throwaway CI database. Not secrets.
+      DB_HOST: 127.0.0.1
+      DB_PORT: '3306'
+      DB_NAME: eirs_ci
+      DB_TEST_NAME: eirs_test
+      DB_SHADOW_NAME: eirs_shadow
+      DB_USER: eirs_app
+      DB_PASSWORD: ci-app-only
+      DB_MIGRATOR_USER: eirs_migrator
+      DB_MIGRATOR_PASSWORD: ci-migrator-only
+      DB_ADMIN_USER: root
+      DB_ADMIN_PASSWORD: ci-root-only
+      # The runner reaches MySQL in Docker through the bridge, not as localhost.
+      DB_USER_HOST: '%'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:admin setup
+      - run: pnpm db:migrate
+      - name: Schema matches the migrations (no drift)
+        run: pnpm --filter @eirs/db exec prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+      - run: pnpm db:admin grants
+      - run: pnpm db:seed
+      - run: pnpm test:db
