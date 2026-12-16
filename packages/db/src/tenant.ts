@@ -26,6 +26,11 @@ export const SCOPED_MODELS: ReadonlySet<string> = new Set([
   'DocumentFile',
   'Memo',
   'MemoItem',
+  'ApiClient',
+  'Webhook',
+  'WebhookDelivery',
+  'ImportJob',
+  'ImportRow',
   // Read-only through tenant clients; written by appendAudit() with raw SQL.
   'AuditLog',
 ]);

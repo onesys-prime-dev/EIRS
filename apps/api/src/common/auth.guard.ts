@@ -7,9 +7,11 @@ import { AppError, BRANCH_SCOPED, STEP_UP } from '@eirs/shared';
 import { CONFIG, PRISMA, type AppConfig } from '../config.js';
 import { SessionsService } from '../modules/auth/sessions.service.js';
 import { AccessService } from './access.service.js';
+import { ApiKeyService } from './api-key.service.js';
 import { ACCESS, type Access } from './decorators.js';
 import { ctx } from './context.js';
 import { readCookie, SESSION_COOKIE } from './cookies.js';
+import { RateLimiter } from './rate-limit.js';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 /** In read-only or closed companies only these kinds of permission pass (system-design §3.1). */
@@ -22,13 +24,19 @@ const READ_ONLY_OK = /\.(view|verify|export|download)$|^export\.full$/;
  */
 @Injectable()
 export class AuthGuard implements CanActivate {
+  /** SEC-WEB-2: every route, signed in or not, has a limit per address. */
+  private readonly perAddress: RateLimiter;
+
   constructor(
     @Inject(Reflector) private readonly reflector: Reflector,
     @Inject(SessionsService) private readonly sessions: SessionsService,
     @Inject(AccessService) private readonly access: AccessService,
     @Inject(PRISMA) private readonly db: PrismaClient,
     @Inject(CONFIG) private readonly cfg: AppConfig,
-  ) {}
+    @Inject(ApiKeyService) private readonly keys: ApiKeyService,
+  ) {
+    this.perAddress = new RateLimiter(cfg.requestsPerIpPerMinute, 60_000);
+  }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const rule = this.reflector.getAllAndOverride<Access | undefined>(ACCESS, [
@@ -36,9 +44,20 @@ export class AuthGuard implements CanActivate {
       context.getClass(),
     ]);
     if (!rule) throw new AppError('PERMISSION_DENIED'); // no rule declared: never open
+    const req = context.switchToHttp().getRequest<Request>();
+    this.perAddress.hit(req.ip ?? 'unknown');
     if (rule.kind === 'public') return true;
 
-    const req = context.switchToHttp().getRequest<Request>();
+    // The client API: a bearer key only. Cookies are not read, so no CSRF check is needed.
+    if (rule.kind === 'apiKey') {
+      ctx().apiClient = await this.keys.authenticate(
+        req.headers.authorization,
+        req.ip ?? null,
+        rule.action,
+      );
+      return true;
+    }
+
     const session = await this.sessions.resolve(readCookie(req, SESSION_COOKIE));
     if (!session) throw new AppError('AUTH_SESSION_EXPIRED');
     const user = await this.db.user.findUnique({ where: { id: session.userId } });
@@ -74,7 +93,8 @@ export class AuthGuard implements CanActivate {
         if (
           rule.kind === 'permission' &&
           m.accessMode !== 'active' &&
-          !READ_ONLY_OK.test(rule.permission)
+          !READ_ONLY_OK.test(rule.permission) &&
+          !rule.allowReadOnly
         ) {
           throw new AppError('COMPANY_READ_ONLY');
         }

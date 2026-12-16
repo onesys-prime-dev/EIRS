@@ -80,7 +80,10 @@ model Company {
   drafts        InvoiceDraft[]
   invoices      Invoice[]
 
-  memos Memo[]
+  memos      Memo[]
+  apiClients ApiClient[]
+  webhooks   Webhook[]
+  importJobs ImportJob[]
 
   @@unique([productionKey], map: "uq_companies_production_key")
   @@index([sandboxOf])
@@ -110,7 +113,9 @@ model Branch {
   drafts      InvoiceDraft[]
   invoices    Invoice[]
 
-  memos Memo[]
+  memos      Memo[]
+  apiClients ApiClient[]
+  importJobs ImportJob[]
 
   @@unique([companyId, branchCode])
   @@unique([companyId, id])
@@ -947,6 +952,9 @@ model Memo {
   status          DocumentStatus @default(issued)
   statusChangedAt DateTime?      @map("status_changed_at") @db.DateTime(3)
   statusChangedBy String?        @map("status_changed_by") @db.Char(36)
+  /// Set for memos asked for through the client API, so a repeat does not credit twice.
+  posReference    String?        @map("pos_reference") @db.VarChar(100)
+  requestHash     Bytes?         @map("request_hash") @db.Binary(32)
   createdAt       DateTime       @map("created_at") @db.DateTime(3)
   createdBy       String?        @map("created_by") @db.Char(36)
 
@@ -957,6 +965,7 @@ model Memo {
 
   @@unique([companyId, id])
   @@unique([companyId, branchId, docType, serialNumber], map: "uq_memos_serial")
+  @@unique([companyId, posReference], map: "uq_memos_pos_reference")
   @@index([companyId, invoiceId])
   @@index([companyId, issuedAt, id])
   @@map("memos")
@@ -988,4 +997,152 @@ model MemoItem {
   @@unique([memoId, lineNo])
   @@index([companyId, invoiceItemId])
   @@map("memo_items")
+}
+
+// ───────────────────────── 8. Client integration ─────────────────────────
+
+enum ApiEnvironment {
+  test
+  live
+}
+
+/// One POS or accounting system's key. Only an HMAC of the secret is kept (SEC-API-1).
+model ApiClient {
+  id              String         @id @db.Char(36)
+  companyId       String         @map("company_id") @db.Char(36)
+  branchId        String         @map("branch_id") @db.Char(36)
+  name            String         @db.VarChar(100)
+  keyId           String         @unique @map("key_id") @db.Char(16)
+  secretHash      Bytes          @map("secret_hash") @db.Binary(32)
+  secretLast4     String         @map("secret_last4") @db.Char(4)
+  environment     ApiEnvironment
+  allowedActions  Json           @map("allowed_actions")
+  ipAllowlist     Json?          @map("ip_allowlist")
+  rateLimitPerMin Int            @map("rate_limit_per_min")
+  expiresAt       DateTime       @map("expires_at") @db.DateTime(3)
+  lastUsedAt      DateTime?      @map("last_used_at") @db.DateTime(3)
+  revokedAt       DateTime?      @map("revoked_at") @db.DateTime(3)
+  /// When the client admins were told the key is about to expire.
+  notifiedAt      DateTime?      @map("notified_at") @db.DateTime(3)
+  createdAt       DateTime       @default(now()) @map("created_at") @db.DateTime(3)
+  createdBy       String?        @map("created_by") @db.Char(36)
+  updatedAt       DateTime       @default(now()) @updatedAt @map("updated_at") @db.DateTime(3)
+  updatedBy       String?        @map("updated_by") @db.Char(36)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  branch  Branch  @relation(fields: [companyId, branchId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([companyId])
+  @@map("api_clients")
+}
+
+enum WebhookStatus {
+  active
+  disabled
+}
+
+model Webhook {
+  id                  String        @id @db.Char(36)
+  companyId           String        @map("company_id") @db.Char(36)
+  url                 String        @db.VarChar(500)
+  secretEnc           Bytes         @map("secret_enc") @db.VarBinary(200)
+  events              Json
+  allowPrivateNetwork Boolean       @default(false) @map("allow_private_network")
+  status              WebhookStatus @default(active)
+  createdAt           DateTime      @default(now()) @map("created_at") @db.DateTime(3)
+  createdBy           String?       @map("created_by") @db.Char(36)
+  updatedAt           DateTime      @default(now()) @updatedAt @map("updated_at") @db.DateTime(3)
+  updatedBy           String?       @map("updated_by") @db.Char(36)
+
+  company    Company           @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  deliveries WebhookDelivery[]
+
+  @@unique([companyId, id])
+  @@map("webhooks")
+}
+
+enum DeliveryStatus {
+  pending
+  delivered
+  failed
+}
+
+/// The queue and the log of webhook calls. The payload carries IDs and statuses only.
+model WebhookDelivery {
+  id             String         @id @db.Char(36)
+  companyId      String         @map("company_id") @db.Char(36)
+  webhookId      String         @map("webhook_id") @db.Char(36)
+  eventId        String         @map("event_id") @db.Char(36)
+  eventType      String         @map("event_type") @db.VarChar(50)
+  payload        Json
+  attempt        Int            @default(0) @db.SmallInt
+  status         DeliveryStatus @default(pending)
+  responseStatus Int?           @map("response_status") @db.SmallInt
+  nextAttemptAt  DateTime       @map("next_attempt_at") @db.DateTime(3)
+  createdAt      DateTime       @map("created_at") @db.DateTime(3)
+  deliveredAt    DateTime?      @map("delivered_at") @db.DateTime(3)
+
+  webhook Webhook @relation(fields: [companyId, webhookId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([status, nextAttemptAt])
+  @@index([companyId, webhookId, createdAt])
+  @@map("webhook_deliveries")
+}
+
+enum ImportStatus {
+  queued
+  processing
+  done
+  failed
+}
+
+/// An uploaded sales file. The file itself is not kept: its rows are, until they are processed.
+model ImportJob {
+  id           String       @id @db.Char(36)
+  companyId    String       @map("company_id") @db.Char(36)
+  branchId     String       @map("branch_id") @db.Char(36)
+  originalName String       @map("original_name") @db.VarChar(255)
+  fileSha256   Bytes        @map("file_sha256") @db.Binary(32)
+  status       ImportStatus @default(queued)
+  rowsTotal    Int          @map("rows_total")
+  rowsIssued   Int          @default(0) @map("rows_issued")
+  rowsRejected Int          @default(0) @map("rows_rejected")
+  createdAt    DateTime     @default(now()) @map("created_at") @db.DateTime(3)
+  createdBy    String       @map("created_by") @db.Char(36)
+  finishedAt   DateTime?    @map("finished_at") @db.DateTime(3)
+
+  company Company     @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  branch  Branch      @relation(fields: [companyId, branchId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  rows    ImportRow[]
+
+  @@unique([companyId, id])
+  @@index([companyId, createdAt])
+  @@index([status])
+  @@map("import_jobs")
+}
+
+enum ImportRowStatus {
+  pending
+  issued
+  duplicate
+  rejected
+}
+
+model ImportRow {
+  id           String          @id @db.Char(36)
+  companyId    String          @map("company_id") @db.Char(36)
+  importJobId  String          @map("import_job_id") @db.Char(36)
+  rowNo        Int             @map("row_no")
+  posReference String          @map("pos_reference") @db.VarChar(100)
+  /// The row's values (buyer details included), encrypted, and cleared once processed.
+  dataEnc      Bytes?          @map("data_enc") @db.VarBinary(4000)
+  status       ImportRowStatus @default(pending)
+  invoiceId    String?         @map("invoice_id") @db.Char(36)
+  errorCode    String?         @map("error_code") @db.VarChar(50)
+  errorMessage String?         @map("error_message") @db.VarChar(500)
+
+  job ImportJob @relation(fields: [companyId, importJobId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([importJobId, rowNo])
+  @@map("import_rows")
 }

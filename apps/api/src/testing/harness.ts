@@ -40,6 +40,8 @@ export async function startApp(overrides: Partial<AppConfig> = {}): Promise<void
     appOrigin: 'http://localhost:5173',
     documentsDir: await mkdtemp(join(tmpdir(), 'eirs-docs-')),
     loginPerIpPerMinute: 1000,
+    requestsPerIpPerMinute: 100_000,
+    apiKeyFailuresPerIpPerMinute: 1000,
     mfaPerUserPer5Min: 1000,
     ...overrides,
   });

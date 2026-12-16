@@ -1,5 +1,5 @@
 import { SetMetadata } from '@nestjs/common';
-import type { Permission } from '@eirs/shared';
+import type { ApiAction, Permission } from '@eirs/shared';
 
 /**
  * Every route declares exactly one access rule. A route with none is refused by the guard and
@@ -13,14 +13,23 @@ export type Access =
   | { kind: 'partial' }
   /** Fully signed in; no company permission needed (profile, switch company). */
   | { kind: 'session' }
-  | { kind: 'permission'; permission: Permission; stepUp: boolean };
+  /** The client API: an API key, not a person. Null: any valid key. */
+  | { kind: 'apiKey'; action: ApiAction | null }
+  | { kind: 'permission'; permission: Permission; stepUp: boolean; allowReadOnly: boolean };
 
 export const Public = () => SetMetadata(ACCESS, { kind: 'public' } satisfies Access);
 export const PartialSession = () => SetMetadata(ACCESS, { kind: 'partial' } satisfies Access);
 export const SessionOnly = () => SetMetadata(ACCESS, { kind: 'session' } satisfies Access);
-export const RequirePermission = (permission: Permission, opts: { stepUp?: boolean } = {}) =>
+export const ApiKey = (action: ApiAction | null) =>
+  SetMetadata(ACCESS, { kind: 'apiKey', action } satisfies Access);
+export const RequirePermission = (
+  permission: Permission,
+  /** allowReadOnly: for actions that only take access away, such as revoking a key. */
+  opts: { stepUp?: boolean; allowReadOnly?: boolean } = {},
+) =>
   SetMetadata(ACCESS, {
     kind: 'permission',
     permission,
     stepUp: opts.stepUp ?? false,
+    allowReadOnly: opts.allowReadOnly ?? false,
   } satisfies Access);

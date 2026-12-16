@@ -115,7 +115,14 @@ export class MemoService {
   }
 
   /** Issues a credit memo against an invoice and returns its ID. */
-  issue(db: TenantClient, actor: Actor, invoiceId: string, input: MemoInput): Promise<string> {
+  issue(
+    db: TenantClient,
+    actor: Actor,
+    invoiceId: string,
+    input: MemoInput,
+    /** Set by the client API, so a repeated request does not credit twice. */
+    reference?: { posReference: string; requestHash: Buffer<ArrayBuffer> },
+  ): Promise<string> {
     const { companyId, userId } = actor;
     return withTxRetry(() =>
       db.$transaction(async (tx) => {
@@ -187,7 +194,7 @@ export class MemoService {
           lineTotal: share.total,
         }));
         const hash = memoContentHash(memo, rows);
-        await tx.memo.create({ data: { ...memo, contentHash: hash } });
+        await tx.memo.create({ data: { ...memo, ...reference, contentHash: hash } });
         await tx.memoItem.createMany({
           data: rows.map((r) => ({ ...r, companyId, memoId: id })),
         });

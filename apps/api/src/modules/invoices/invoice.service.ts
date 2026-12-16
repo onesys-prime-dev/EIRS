@@ -31,6 +31,46 @@ export interface IssueOptions {
   expectedTotalDue?: string;
   /** The manual invoice this e-invoice replaces (RMC 98-2026). */
   replaces?: { number: string; date: string };
+  /** A sale made elsewhere and sent in by a POS, an accounting system or a file. */
+  sale?: PosChannel;
+}
+
+export const TOTAL_FIELDS = {
+  totalAmountDue: 'totalDue',
+  vatAmount: 'vatAmount',
+  vatableSales: 'vatableSales',
+  vatExemptSales: 'vatExemptSales',
+  zeroRatedSales: 'zeroRatedSales',
+} as const;
+export type TotalField = keyof typeof TOTAL_FIELDS;
+
+export interface PosChannel {
+  source: 'api' | 'upload';
+  /** The sender's own reference: one sale, one invoice. */
+  posReference: string;
+  requestHash: Buffer<ArrayBuffer>;
+  apiClientId: string | null;
+  soldAt: Date;
+  /** The sender's totals; a difference of more than one centavo is refused (S7.3). */
+  expected: Partial<Record<TotalField, string>>;
+}
+
+/** Refuses the sale when the sender's totals differ from the computed ones. */
+function compareTotals(expected: PosChannel['expected'], computed: TaxResult['totals']): void {
+  const wrong = (Object.keys(TOTAL_FIELDS) as TotalField[]).flatMap((field) => {
+    const sent = expected[field];
+    if (sent === undefined) return [];
+    const ours = computed[TOTAL_FIELDS[field]];
+    const difference = Money.parse(sent).decimal.minus(Money.parse(ours).decimal).abs();
+    return difference.gt('0.01') ? [{ field, sent, computed: ours }] : [];
+  });
+  if (wrong.length === 0) return;
+  throw new AppError(
+    'TOTALS_MISMATCH',
+    'expectedTotals',
+    wrong.map((w) => `${w.field}: sent ${w.sent}, computed ${w.computed}`).join('; '),
+    { totals: wrong },
+  );
 }
 
 @Injectable()
@@ -72,7 +112,7 @@ export class InvoiceService {
 
         const now = new Date();
         const today = manilaDate(now);
-        const { replaces } = opts;
+        const { replaces, sale } = opts;
         if (replaces) {
           if (replaces.date > today) {
             throw new AppError(
@@ -97,7 +137,7 @@ export class InvoiceService {
           }
         }
         /** The date of the sale, which decides the rates and rules. */
-        const saleDate = replaces?.date ?? today;
+        const saleDate = replaces?.date ?? (sale ? manilaDate(sale.soldAt) : today);
         if (draft.referencesInvoiceId) {
           const [ref] = await tx.$queryRaw<{ status: string }[]>`
             SELECT status FROM invoices
@@ -157,6 +197,8 @@ export class InvoiceService {
             `The total is now ${totals.totalDue}. Check the draft and issue again.`,
           );
         }
+
+        if (sale) compareTotals(sale.expected, totals);
 
         // A claim that gave nothing is refused, except when a promo was the better price: then
         // the sale is not a discounted sale and the holder's details are not kept.
@@ -234,13 +276,13 @@ export class InvoiceService {
           docType: 'INVOICE' as const,
           serialNumber: series.number,
           serialNo: series.serialNo,
-          source: replaces ? ('replacement' as const) : ('screen' as const),
-          posReference: null,
-          requestHash: null,
-          apiClientId: null,
+          source: replaces ? ('replacement' as const) : (sale?.source ?? ('screen' as const)),
+          posReference: sale?.posReference ?? null,
+          requestHash: sale?.requestHash ?? null,
+          apiClientId: sale?.apiClientId ?? null,
           replacesManualInvoiceNo: replaces?.number ?? null,
           replacesManualInvoiceDate: replaces ? new Date(`${replaces.date}T00:00:00Z`) : null,
-          saleAt: replaces ? new Date(`${replaces.date}T00:00:00+08:00`) : now,
+          saleAt: replaces ? new Date(`${replaces.date}T00:00:00+08:00`) : (sale?.soldAt ?? now),
           issuedAt: now,
           referencesInvoiceId: draft.referencesInvoiceId,
           sellerRegisteredName: company.registeredName,
@@ -391,6 +433,7 @@ export class InvoiceService {
             totalAmountDue: totals.totalDue,
             claims: claims.map((c) => c.category),
             replacesManualInvoiceNo: replaces?.number,
+            posReference: sale?.posReference,
             contentHash: hash.toString('hex'),
           },
         });

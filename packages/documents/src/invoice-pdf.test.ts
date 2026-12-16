@@ -109,6 +109,12 @@ describe('invoice PDF', () => {
     expect(copy.text).toContain('CANCELLED');
   });
 
+  it('stamps anything made in a test company', async () => {
+    const test = await renderInvoicePdf({ ...sample, test: true });
+    expect(test.text).toContain('TEST - NOT VALID');
+    expect((await renderInvoicePdf(sample)).text).not.toContain('TEST - NOT VALID');
+  });
+
   it('runs to more pages for a long invoice', async () => {
     const lines = Array.from({ length: 120 }, () => sample.lines[0]!);
     const { text } = await renderInvoicePdf({ ...sample, lines });

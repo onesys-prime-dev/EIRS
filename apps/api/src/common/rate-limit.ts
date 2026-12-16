@@ -21,7 +21,10 @@ export class RateLimiter {
       return;
     }
     h.count += 1;
-    if (h.count > this.limit) throw new AppError('RATE_LIMITED');
+    if (h.count > this.limit) {
+      const retryAfter = Math.ceil((h.resetAt - now) / 1000);
+      throw new AppError('RATE_LIMITED', undefined, undefined, { retryAfter });
+    }
   }
 
   private sweep(now: number): void {

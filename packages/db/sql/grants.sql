@@ -63,3 +63,13 @@ GRANT SELECT, INSERT ON {{db}}.document_files TO {{app}};
 GRANT SELECT, INSERT ON {{db}}.memos TO {{app}};
 GRANT UPDATE (status, status_changed_at, status_changed_by) ON {{db}}.memos TO {{app}};
 GRANT SELECT, INSERT ON {{db}}.memo_items TO {{app}};
+
+-- Client integration. A key is revoked or expired, never deleted; its secret never changes.
+GRANT SELECT, INSERT ON {{db}}.api_clients TO {{app}};
+GRANT UPDATE (name, allowed_actions, ip_allowlist, rate_limit_per_min, expires_at, last_used_at,
+  revoked_at, notified_at, updated_at, updated_by) ON {{db}}.api_clients TO {{app}};
+GRANT SELECT, INSERT, UPDATE ON {{db}}.webhooks TO {{app}};
+-- Queues and logs with their own retention (data-model §13).
+GRANT SELECT, INSERT, UPDATE, DELETE ON {{db}}.webhook_deliveries TO {{app}};
+GRANT SELECT, INSERT, UPDATE, DELETE ON {{db}}.import_jobs TO {{app}};
+GRANT SELECT, INSERT, UPDATE, DELETE ON {{db}}.import_rows TO {{app}};

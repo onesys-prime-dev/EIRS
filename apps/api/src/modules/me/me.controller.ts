@@ -41,7 +41,9 @@ export class MeController {
     const memberships = await this.db.userMembership.findMany({
       where: { userId: a.user.id, status: 'active' },
       include: {
-        company: { select: { registeredName: true, tradeName: true, accessMode: true } },
+        company: {
+          select: { registeredName: true, tradeName: true, accessMode: true, sandboxOf: true },
+        },
         role: true,
       },
       orderBy: { createdAt: 'asc' },
@@ -58,6 +60,7 @@ export class MeController {
         companyId: m.companyId,
         companyName: m.company.tradeName ?? m.company.registeredName,
         accessMode: m.company.accessMode,
+        sandbox: Boolean(m.company.sandboxOf),
         role: m.role.code,
         branchId: m.branchId,
       })),

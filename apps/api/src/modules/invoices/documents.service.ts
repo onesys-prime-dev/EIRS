@@ -84,12 +84,17 @@ export class DocumentsService {
           select: { serialNo: true },
         })
       : null;
+    const company = await db.company.findUnique({
+      where: { id: actor.companyId },
+      select: { sandboxOf: true },
+    });
     return {
       header,
       items,
       claims,
       eisDocuments,
       unchanged,
+      test: Boolean(company?.sandboxOf),
       additionTo: referenced?.serialNo ?? null,
     };
   }
@@ -166,6 +171,7 @@ export class DocumentsService {
     const s = money;
     return {
       ...this.parties(actor, h),
+      test: doc.test,
       serialNo: h.serialNo,
       issuedAt: h.issuedAt,
       replaces:
@@ -246,6 +252,7 @@ export class DocumentsService {
         if (!doc.unchanged) throw changed();
         const { pdf } = await renderMemoPdf({
           ...this.parties(actor, invoice.header),
+          test: invoice.test,
           serialNo: m.serialNo,
           issuedAt: m.issuedAt,
           invoice: { serialNo: invoice.header.serialNo, issuedAt: invoice.header.issuedAt },

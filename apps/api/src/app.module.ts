@@ -7,6 +7,7 @@ import { ReplacementsController } from './modules/invoices/replacements.controll
 import { SalesController } from './modules/sales/sales.controller.js';
 import { CONFIG, MAILER, PRISMA, type AppConfig } from './config.js';
 import { AccessService } from './common/access.service.js';
+import { ApiKeyService } from './common/api-key.service.js';
 import { AuditService } from './common/audit.service.js';
 import { AuthGuard } from './common/auth.guard.js';
 import { ErrorsFilter } from './common/errors.filter.js';
@@ -15,6 +16,10 @@ import { TenantDb } from './common/tenant-db.js';
 import { AuditController } from './modules/audit/audit.controller.js';
 import { AuthController } from './modules/auth/auth.controller.js';
 import { AuthService } from './modules/auth/auth.service.js';
+import { ClientApiController } from './modules/client-api/client-api.controller.js';
+import { PosSalesService } from './modules/client-api/pos-sales.service.js';
+import { ApiClientsController } from './modules/integration/api-clients.controller.js';
+import { SandboxController } from './modules/integration/sandbox.controller.js';
 import { SessionsService } from './modules/auth/sessions.service.js';
 import { CompanyController } from './modules/company/company.controller.js';
 import { DocumentsService } from './modules/invoices/documents.service.js';
@@ -32,7 +37,7 @@ import { TaxController } from './modules/tax/tax.controller.js';
 import { RolesController } from './modules/users/roles.controller.js';
 import { UsersController } from './modules/users/users.controller.js';
 
-/** Every controller of the screens' API. The route test walks this list. */
+/** Every controller of the screens' API and the client API. The route test walks this list. */
 export const CONTROLLERS = [
   SystemController,
   AuthController,
@@ -51,6 +56,9 @@ export const CONTROLLERS = [
   SalesController,
   ReportsController,
   DashboardController,
+  ApiClientsController,
+  SandboxController,
+  ClientApiController,
 ];
 
 @Module({})
@@ -69,6 +77,7 @@ export class AppModule {
         { provide: MAILER, useValue: deps.mailer },
         SessionsService,
         AccessService,
+        ApiKeyService,
         AuditService,
         TenantDb,
         AuthService,
@@ -76,6 +85,7 @@ export class AppModule {
         InvoiceService,
         DocumentsService,
         MemoService,
+        PosSalesService,
         { provide: APP_GUARD, useClass: AuthGuard },
         { provide: APP_FILTER, useClass: ErrorsFilter },
       ],

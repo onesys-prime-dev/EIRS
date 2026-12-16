@@ -32,6 +32,8 @@ export interface MemoPdfData {
   software: Software;
   reprint: boolean;
   cancelled: boolean;
+  /** Made in a test company (sandbox): stamped so it cannot pass as a real document. */
+  test?: boolean;
 }
 
 const COLUMNS = [
@@ -54,6 +56,7 @@ export function renderMemoPdf(d: MemoPdfData): Promise<Rendered> {
     date: d.issuedAt,
     cancelled: d.cancelled,
     reprint: d.reprint,
+    test: d.test,
   });
   buyerBlock(page, d.buyer);
   page.line(`Credit to Invoice No. ${d.invoice.serialNo} dated ${longDate(d.invoice.issuedAt)}`, {

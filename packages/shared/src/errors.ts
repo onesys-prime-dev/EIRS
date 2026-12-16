@@ -46,6 +46,9 @@ export const ERRORS = {
     message: 'BIR has already received this document. Issue a credit memo instead.',
   },
   BIR_NOT_CONFIGURED: { status: 409, message: 'BIR sending is not set up for this company.' },
+  API_KEY_INVALID: { status: 401, message: 'The API key is not valid.' },
+  ACTION_NOT_ALLOWED: { status: 403, message: 'This API key is not allowed to do that.' },
+  UNKNOWN_PRODUCT: { status: 422, message: 'There is no active product with this code.' },
   LICENSE_INVALID: { status: 403, message: 'The license is not valid.' },
   INTERNAL: { status: 500, message: 'Something went wrong. Quote the request ID to support.' },
 } as const satisfies Record<string, { status: number; message: string }>;
@@ -58,6 +61,13 @@ export class AppError extends Error {
     readonly code: ErrorCode,
     readonly field?: string,
     message?: string,
+    /** Extra facts for the caller: never internal ones. */
+    readonly details?: {
+      /** Seconds to wait before trying again. */
+      retryAfter?: number;
+      /** Each total that differed: what was sent and what was computed. */
+      totals?: { field: string; sent: string; computed: string }[];
+    },
   ) {
     super(message ?? ERRORS[code].message);
     this.name = 'AppError';

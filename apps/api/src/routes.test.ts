@@ -4,6 +4,7 @@
  * fails here before it can ship.
  */
 import { describe, expect, it } from 'vitest';
+import { openApi } from './modules/client-api/openapi.js';
 import { PERMISSIONS } from '@eirs/shared';
 import { listRoutes } from './testing/routes.js';
 
@@ -37,12 +38,31 @@ describe('routes', () => {
       [
         'GET /api/health',
         'GET /api/version',
+        'GET /v1/openapi.json',
         'POST /api/auth/invite/accept',
         'POST /api/auth/login',
         'POST /api/auth/password/forgot',
         'POST /api/auth/password/reset',
       ].sort(),
     );
+  });
+
+  it('every client API route is described in the OpenAPI file, and no other', () => {
+    const described = Object.entries(openApi('0').paths).flatMap(([path, operations]) =>
+      Object.keys(operations).map(
+        (method) => `${method.toUpperCase()} ${path.replace(/\{(\w+)\}/g, ':$1')}`,
+      ),
+    );
+    const routes = all.filter((r) => r.path.startsWith('/v1/')).map((r) => `${r.method} ${r.path}`);
+    expect(described.sort()).toEqual(routes.sort());
+  });
+
+  it('every client API route needs an API key, apart from its description', () => {
+    for (const r of all.filter((x) => x.path.startsWith('/v1/'))) {
+      expect(`${r.path} ${r.access?.kind}`).toBe(
+        `${r.path} ${r.path === '/v1/openapi.json' ? 'public' : 'apiKey'}`,
+      );
+    }
   });
 
   it('no two handlers share a method and path', () => {

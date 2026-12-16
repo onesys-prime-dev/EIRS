@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { Permission } from '@eirs/shared';
+import type { ApiAction, Permission } from '@eirs/shared';
 
 export interface AuthState {
   sessionHash: Buffer<ArrayBuffer>;
@@ -14,11 +14,24 @@ export interface AuthState {
   permissions: ReadonlySet<Permission>;
 }
 
+export interface ApiClientState {
+  id: string;
+  name: string;
+  keyId: string;
+  companyId: string;
+  branchId: string;
+  environment: 'test' | 'live';
+  actions: ReadonlySet<ApiAction>;
+  expiresAt: Date;
+}
+
 export interface RequestContext {
   requestId: string;
   ip: string | null;
   userAgent: string | null;
   auth?: AuthState;
+  /** Set instead of `auth` for calls with an API key. */
+  apiClient?: ApiClientState;
 }
 
 export const requestContext = new AsyncLocalStorage<RequestContext>();
@@ -35,9 +48,16 @@ export function auth(): AuthState {
   return a;
 }
 
-/** The active company of the signed-in user; the guard guarantees it on permission routes. */
+/** The API key of a client API call; the guard guarantees it on those routes. */
+export function apiClient(): ApiClientState {
+  const a = ctx().apiClient;
+  if (!a) throw new Error('Not an API call');
+  return a;
+}
+
+/** The company of this request: the signed-in user's choice, or the API key's. */
 export function companyId(): string {
-  const id = auth().companyId;
+  const id = ctx().apiClient?.companyId ?? auth().companyId;
   if (!id) throw new Error('No active company');
   return id;
 }
@@ -46,6 +66,17 @@ export function companyId(): string {
 export function actor() {
   const c = ctx();
   const a = c.auth;
+  if (c.apiClient) {
+    return {
+      actorType: 'api_client' as const,
+      actorId: c.apiClient.id,
+      actorName: `API key ${c.apiClient.name} (${c.apiClient.keyId})`,
+      roleCode: 'api_client',
+      ip: c.ip,
+      userAgent: c.userAgent,
+      requestId: c.requestId,
+    };
+  }
   return {
     actorType: 'user' as const,
     actorId: a?.user.id ?? null,

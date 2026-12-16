@@ -21,6 +21,14 @@ export interface AppConfig {
   lockoutAttempts: number;
   lockoutMs: number;
   loginPerIpPerMinute: number;
+  /** Every request from one address, signed in or not (SEC-WEB-2). */
+  requestsPerIpPerMinute: number;
+  apiKeyFailuresPerIpPerMinute: number;
+  /** How long a key lasts, and how long the old one still works after a rotation. */
+  apiKeyDays: number;
+  apiKeyOverlapDays: number;
+  /** How old a sale sent by a POS or a file may be and still be invoiced. */
+  posSaleMaxAgeDays: number;
   /** Two-step, enrol and step-up tries per user per 5 minutes. */
   mfaPerUserPer5Min: number;
   inviteTtlMs: number;
@@ -74,6 +82,11 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     lockoutAttempts: 5,
     lockoutMs: 15 * 60_000,
     loginPerIpPerMinute: 20,
+    requestsPerIpPerMinute: Number(process.env.REQUESTS_PER_IP_PER_MINUTE ?? 1200),
+    apiKeyFailuresPerIpPerMinute: 20,
+    apiKeyDays: 90,
+    apiKeyOverlapDays: 14,
+    posSaleMaxAgeDays: 3,
     mfaPerUserPer5Min: 10,
     inviteTtlMs: 72 * 3600_000,
     resetTtlMs: 30 * 60_000,

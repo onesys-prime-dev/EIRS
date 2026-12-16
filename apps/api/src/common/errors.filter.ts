@@ -18,11 +18,17 @@ export class ErrorsFilter implements ExceptionFilter {
     let code: ErrorCode = 'INTERNAL';
     let field: string | undefined;
     let message: string | undefined;
+    let details: AppError['details'];
+    // Nest turns the body parser's "too large" into an HttpException; either way it stays a 413.
+    const tooLarge =
+      (e instanceof HttpException && e.getStatus() === 413) ||
+      (isBodyParserError(e) && e.type === 'entity.too.large');
 
     if (e instanceof AppError) {
       code = e.code;
       field = e.field;
       message = e.message;
+      details = e.details;
     } else if (e instanceof ZodError) {
       code = 'VALIDATION_FAILED';
       const issue = e.issues[0];
@@ -36,12 +42,15 @@ export class ErrorsFilter implements ExceptionFilter {
       code = 'NOT_FOUND';
     } else if (isPrismaKnown(e) && e.code === 'P2002') {
       code = 'CONFLICT';
+    } else if (tooLarge) {
+      code = 'VALIDATION_FAILED';
+      message = 'The request is too large.';
     } else if (e instanceof HttpException) {
       const status = e.getStatus();
       code =
         status === 404
           ? 'NOT_FOUND'
-          : status === 413 || status === 400
+          : status === 400
             ? 'VALIDATION_FAILED'
             : status === 429
               ? 'RATE_LIMITED'
@@ -50,10 +59,7 @@ export class ErrorsFilter implements ExceptionFilter {
         logger.error({ requestId, status, err: e.message }, 'http exception');
     } else if (isBodyParserError(e)) {
       code = 'VALIDATION_FAILED';
-      message =
-        e.type === 'entity.too.large'
-          ? 'The request is too large.'
-          : 'The request body is not valid JSON.';
+      message = 'The request body is not valid JSON.';
     } else {
       logger.error(
         { requestId, err: e instanceof Error ? { message: e.message, stack: e.stack } : String(e) },
@@ -61,10 +67,16 @@ export class ErrorsFilter implements ExceptionFilter {
       );
     }
 
-    const status =
-      isBodyParserError(e) && e.type === 'entity.too.large' ? 413 : ERRORS[code].status;
+    const status = tooLarge ? 413 : ERRORS[code].status;
+    if (details?.retryAfter) res.setHeader('Retry-After', String(details.retryAfter));
     res.status(status).json({
-      error: { code, message: message ?? ERRORS[code].message, field: field ?? null, requestId },
+      error: {
+        code,
+        message: message ?? ERRORS[code].message,
+        field: field ?? null,
+        requestId,
+        ...(details?.totals ? { totals: details.totals } : {}),
+      },
     });
   }
 }

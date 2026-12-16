@@ -31,7 +31,14 @@ const RED = '#b00020';
 export function sellerHeader(
   page: Page,
   seller: Seller,
-  doc: { title: string; serialNo: string; date: Date; cancelled: boolean; reprint: boolean },
+  doc: {
+    title: string;
+    serialNo: string;
+    date: Date;
+    cancelled: boolean;
+    reprint: boolean;
+    test?: boolean;
+  },
 ): void {
   const top = page.y;
   const left = { w: 300 };
@@ -51,6 +58,7 @@ export function sellerHeader(
   ry += page.put(`No. ${doc.serialNo}`, rx, ry, { ...right, size: 13, bold: true });
   ry += page.put(`Date: ${longDate(doc.date)}`, rx, ry, right);
   const stamp = { ...right, size: 14, bold: true, color: RED };
+  if (doc.test) ry += page.put('TEST - NOT VALID', rx, ry, stamp);
   if (doc.cancelled) ry += page.put('CANCELLED', rx, ry, stamp);
   if (doc.reprint) ry += page.put('REPRINT', rx, ry, stamp);
   page.y = Math.max(page.y, ry) + 8;

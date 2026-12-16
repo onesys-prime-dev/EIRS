@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
+import { json } from 'express';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import helmet from 'helmet';
 import type { PrismaClient } from '@eirs/db';
@@ -39,7 +40,9 @@ export async function createApp(deps: {
       referrerPolicy: { policy: 'no-referrer' },
     }),
   );
-  // SEC-WEB-2: small bodies on the screens' API. The client API (/v1) sets its own limit (Step 7).
+  // SEC-WEB-2: small bodies on the screens' API. A sale of 1,000 lines on the client API needs
+  // more; its parser runs first, so the second one finds the body already read.
+  app.use('/v1', json({ limit: '1mb', strict: true }));
   app.useBodyParser('json', { limit: '256kb', strict: true });
   app.enableShutdownHooks();
   return app;

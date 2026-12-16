@@ -23,7 +23,8 @@ export function contextMiddleware(req: Request, res: Response, next: NextFunctio
         status: res.statusCode,
         ms: Number((process.hrtime.bigint() - started) / 1_000_000n),
         userId: store?.auth?.user.id,
-        companyId: store?.auth?.companyId,
+        companyId: store?.apiClient?.companyId ?? store?.auth?.companyId,
+        apiKeyId: store?.apiClient?.keyId,
       },
       'request',
     );

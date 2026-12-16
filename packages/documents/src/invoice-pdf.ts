@@ -58,6 +58,8 @@ export interface InvoicePdfData {
   /** Printed on copies after the first, and on cancelled invoices. */
   reprint: boolean;
   cancelled: boolean;
+  /** Made in a test company (sandbox): stamped so it cannot pass as a real document. */
+  test?: boolean;
 }
 
 const COLUMNS = [
@@ -85,6 +87,7 @@ export function renderInvoicePdf(d: InvoicePdfData): Promise<Rendered> {
     date: d.issuedAt,
     cancelled: d.cancelled,
     reprint: d.reprint,
+    test: d.test,
   });
   buyerBlock(page, d.buyer);
   if (d.replaces) {

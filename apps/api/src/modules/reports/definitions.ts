@@ -109,12 +109,17 @@ async function documentsByIds(c: ReportContext, ids: string[]) {
   );
 }
 
-async function userNames(c: ReportContext, ids: string[]): Promise<Map<string, string>> {
-  const users = await c.base.user.findMany({
-    where: { id: { in: [...new Set(ids)] } },
-    select: { id: true, name: true },
-  });
-  return new Map(users.map((u) => [u.id, u.name]));
+/** Who did something: a person, or a POS with an API key. */
+async function actorNames(c: ReportContext, ids: string[]): Promise<Map<string, string>> {
+  const where = { id: { in: [...new Set(ids)] } };
+  const [users, keys] = await Promise.all([
+    c.base.user.findMany({ where, select: { id: true, name: true } }),
+    c.db.apiClient.findMany({ where, select: { id: true, name: true } }),
+  ]);
+  return new Map([
+    ...users.map((u) => [u.id, u.name] as const),
+    ...keys.map((k) => [k.id, `API key ${k.name}`] as const),
+  ]);
 }
 
 const salesSummary: ReportDef = {
@@ -325,7 +330,7 @@ const cancelled: ReportDef = {
         c,
         rows.map((r) => r.documentId),
       ),
-      userNames(
+      actorNames(
         c,
         rows.map((r) => r.cancelledBy),
       ),
