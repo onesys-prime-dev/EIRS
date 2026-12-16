@@ -7,7 +7,7 @@
  */
 import { Inject, Injectable } from '@nestjs/common';
 import { blindIndex, decryptField, encryptField } from '@eirs/crypto';
-import { invoiceContentHash, withTxRetry, type TenantClient } from '@eirs/db';
+import { invoiceContentHash, withTxRetry, type TenantClient, enqueueWebhookEvent } from '@eirs/db';
 import { AppError, manilaDate, Money, uuidv7, type ProductFlag } from '@eirs/shared';
 import { compute, TaxInputError, type TaxLine, type TaxResult } from '@eirs/tax-engine';
 import { AuditService } from '../../common/audit.service.js';
@@ -447,9 +447,14 @@ export class InvoiceService {
     const { companyId, userId } = actor;
     return withTxRetry(() =>
       db.$transaction(async (tx) => {
-        type Row = { status: string; branch_id: string; serial_no: string };
+        type Row = {
+          status: string;
+          branch_id: string;
+          serial_no: string;
+          pos_reference: string | null;
+        };
         const [row] = await tx.$queryRaw<Row[]>`
-          SELECT status, branch_id, serial_no FROM invoices
+          SELECT status, branch_id, serial_no, pos_reference FROM invoices
           WHERE id = ${id} AND company_id = ${companyId} FOR UPDATE`;
         if (!row || (actor.branchLimit && row.branch_id !== actor.branchLimit)) {
           throw new AppError('NOT_FOUND');
@@ -488,6 +493,12 @@ export class InvoiceService {
           entityId: id,
           before: { status: 'issued' },
           after: { status: 'cancelled', serialNo: row.serial_no, reason },
+        });
+        await enqueueWebhookEvent(tx, companyId, 'invoice.cancelled', {
+          invoiceId: id,
+          serialNo: row.serial_no,
+          posReference: row.pos_reference,
+          status: 'cancelled',
         });
       }, this.txOptions),
     );

@@ -25,6 +25,11 @@ const scheduler = new Scheduler(
       next: (n) => new Date(Math.floor(n.getTime() / 3600_000) * 3600_000 + 3600_000),
       run: () => runJob('cleanup', db, cfg),
     },
+    {
+      name: 'webhook-deliver',
+      next: (n) => new Date(n.getTime() + 10_000),
+      run: () => runJob('webhook-deliver', db, cfg),
+    },
   ],
   (job, e) => logger.error({ job, err: e instanceof Error ? e.message : String(e) }, 'job failed'),
 );

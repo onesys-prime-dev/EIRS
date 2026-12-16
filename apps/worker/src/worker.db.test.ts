@@ -2,7 +2,7 @@
  * audit-anchor and audit-verify against DB_TEST_NAME (SEC-AL-2, AL-3). Each test works on its own
  * new company's chain, because other test files leave deliberately broken chains behind.
  */
-import { generateKeyPairSync, randomInt } from 'node:crypto';
+import { generateKeyPairSync, randomBytes, randomInt } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,6 +16,7 @@ import {
   type AnchorRecord,
   type PrismaClient,
 } from '@eirs/db';
+import { KeyRing } from '@eirs/crypto';
 import { uuidv7 } from '@eirs/shared';
 import type { WorkerConfig } from './config.js';
 import { runAuditAnchor } from './jobs/audit-anchor.js';
@@ -61,6 +62,8 @@ beforeAll(async () => {
   db = createPrismaClient({ role: 'app', database: process.env.DB_TEST_NAME, connectionLimit: 3 });
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
   cfg = {
+    mode: 'A',
+    fieldKeys: KeyRing.fromEnv(randomBytes(32).toString('base64')),
     anchorDir: await mkdtemp(join(tmpdir(), 'eirs-anchors-')),
     anchorKey: { id: `test-${uuidv7()}`, privateKey, publicKey },
   };

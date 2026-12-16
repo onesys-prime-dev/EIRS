@@ -520,3 +520,80 @@ describe('the test company', () => {
     await ok(admin, 'POST', '/api/me/company', { companyId: A.id });
   });
 });
+
+describe('webhooks', () => {
+  interface Hook {
+    id: string;
+    secret: string;
+  }
+  let hook: Hook;
+  const url = 'https://pos.example.ph/eirs';
+
+  const deliveries = async (c: Client, id: string) =>
+    (await ok(c, 'GET', `/api/webhooks/${id}/deliveries`)) as unknown as {
+      eventType: string;
+      status: string;
+    }[];
+
+  it('refuse addresses inside this server or a private network', async () => {
+    await stepUp(admin, adminUser);
+    for (const bad of [
+      'http://pos.example.ph/eirs',
+      'https://localhost/eirs',
+      'https://127.0.0.1/eirs',
+      'https://169.254.169.254/latest',
+      'https://192.168.1.10/eirs',
+      'ftp://pos.example.ph/eirs',
+    ]) {
+      const r = await admin.req('POST', '/api/webhooks', {
+        url: bad,
+        events: ['invoice.cancelled'],
+      });
+      expect(`${bad} ${r.status}`).toBe(`${bad} 422`);
+    }
+    // The client's own network, once the administrator says so (a server at their site).
+    const own = await ok(admin, 'POST', '/api/webhooks', {
+      url: 'http://192.168.1.10/eirs',
+      events: ['invoice.transmitted'],
+      allowPrivateNetwork: true,
+    });
+    await ok(admin, 'PATCH', `/api/webhooks/${own.id as string}`, { status: 'disabled' });
+  });
+
+  it('show the secret once and store it encrypted', async () => {
+    hook = (await ok(admin, 'POST', '/api/webhooks', {
+      url,
+      events: ['invoice.cancelled'],
+    })) as unknown as Hook;
+    expect(hook.secret).toMatch(/^whsec_/);
+    expect(JSON.stringify((await admin.req('GET', '/api/webhooks')).body)).not.toContain('whsec_');
+    const row = await prisma.webhook.findUniqueOrThrow({ where: { id: hook.id } });
+    expect(Buffer.from(row.secretEnc).toString('latin1')).not.toContain(hook.secret);
+  });
+
+  it('queue a message when an invoice is cancelled, with IDs only', async () => {
+    const sold = await issued(pos, sale({ customer: { name: 'Private Person' } }));
+    await ok(admin, 'POST', `/api/invoices/${sold.id}/cancel`, { reason: 'Made-up mistake' });
+    const [queued] = await prisma.webhookDelivery.findMany({ where: { webhookId: hook.id } });
+    expect(queued).toMatchObject({ eventType: 'invoice.cancelled', status: 'pending' });
+    expect(queued!.payload).toMatchObject({
+      type: 'invoice.cancelled',
+      data: { invoiceId: sold.id, posReference: sold.posReference, status: 'cancelled' },
+    });
+    expect(JSON.stringify(queued!.payload)).not.toContain('Private Person');
+  });
+
+  it('send a test message on request, and belong to their company only', async () => {
+    expect((await admin.req('POST', `/api/webhooks/${hook.id}/test`)).status).toBe(202);
+    expect((await deliveries(admin, hook.id)).map((d) => d.eventType)).toContain('webhook.test');
+    for (const [method, path, body] of [
+      ['GET', `/api/webhooks/${hook.id}/deliveries`, undefined],
+      ['POST', `/api/webhooks/${hook.id}/test`, undefined],
+      ['POST', `/api/webhooks/${hook.id}/secret`, undefined],
+      ['PATCH', `/api/webhooks/${hook.id}`, { status: 'disabled' }],
+    ] as const) {
+      const r = await other.req(method, path, body);
+      expect(`${method} ${path} ${r.status}`).toBe(`${method} ${path} 404`);
+    }
+  });
+});

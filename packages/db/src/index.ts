@@ -14,3 +14,4 @@ export * from './tenant.js';
 export * from './audit.js';
 export * from './tx.js';
 export * from './invoice-content.js';
+export * from './webhooks.js';

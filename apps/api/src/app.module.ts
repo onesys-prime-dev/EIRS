@@ -20,6 +20,7 @@ import { ClientApiController } from './modules/client-api/client-api.controller.
 import { PosSalesService } from './modules/client-api/pos-sales.service.js';
 import { ApiClientsController } from './modules/integration/api-clients.controller.js';
 import { SandboxController } from './modules/integration/sandbox.controller.js';
+import { WebhooksController } from './modules/integration/webhooks.controller.js';
 import { SessionsService } from './modules/auth/sessions.service.js';
 import { CompanyController } from './modules/company/company.controller.js';
 import { DocumentsService } from './modules/invoices/documents.service.js';
@@ -58,6 +59,7 @@ export const CONTROLLERS = [
   DashboardController,
   ApiClientsController,
   SandboxController,
+  WebhooksController,
   ClientApiController,
 ];
 

@@ -4,8 +4,9 @@ import { logger } from '../logger.js';
 import { runAuditAnchor } from './audit-anchor.js';
 import { runAuditVerify, type ChainProblem } from './audit-verify.js';
 import { runCleanup } from './cleanup.js';
+import { runWebhookDeliver } from './webhook-deliver.js';
 
-export type JobName = 'audit-anchor' | 'audit-verify' | 'cleanup';
+export type JobName = 'audit-anchor' | 'audit-verify' | 'cleanup' | 'webhook-deliver';
 
 /** SEV-1 (security-baseline §7): the on-call person is paged from this log event. */
 function chainBroken(job: JobName, problems: ChainProblem[]): never {
@@ -33,6 +34,14 @@ export async function runJob(name: JobName, db: PrismaClient, cfg: WorkerConfig)
       const r = await runAuditVerify(db, cfg);
       if (r.problems.length > 0) chainBroken(name, r.problems);
       logger.info({ job: name, chains: r.checked, ms: Date.now() - started }, 'job done');
+      return;
+    }
+    case 'webhook-deliver': {
+      const r = await runWebhookDeliver(db, cfg);
+      // Runs every few seconds: say something only when something was sent.
+      if (r.delivered + r.retrying + r.failed > 0) {
+        logger.info({ job: name, ...r, ms: Date.now() - started }, 'job done');
+      }
       return;
     }
     case 'cleanup': {
