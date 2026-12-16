@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
-import { json } from 'express';
+import { json, raw } from 'express';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import helmet from 'helmet';
 import type { PrismaClient } from '@eirs/db';
@@ -44,6 +44,8 @@ export async function createApp(deps: {
   // more; its parser runs first, so the second one finds the body already read.
   app.use('/v1', json({ limit: '1mb', strict: true }));
   app.useBodyParser('json', { limit: '256kb', strict: true });
+  // SEC-IN-2: an uploaded sales file is the body itself, up to 10 MB.
+  app.use('/api/uploads', raw({ type: 'application/octet-stream', limit: '10mb' }));
   app.enableShutdownHooks();
   return app;
 }

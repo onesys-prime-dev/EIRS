@@ -6,3 +6,4 @@ export * from './format.js';
 export * from './report.js';
 export * from './report-pdf.js';
 export * from './xlsx.js';
+export * from './read-sheet.js';

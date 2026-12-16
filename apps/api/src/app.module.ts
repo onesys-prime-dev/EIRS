@@ -37,6 +37,8 @@ import { ReportsController } from './modules/reports/reports.controller.js';
 import { TaxController } from './modules/tax/tax.controller.js';
 import { RolesController } from './modules/users/roles.controller.js';
 import { UsersController } from './modules/users/users.controller.js';
+import { ImportRunner } from './modules/uploads/import-runner.service.js';
+import { UploadsController } from './modules/uploads/uploads.controller.js';
 
 /** Every controller of the screens' API and the client API. The route test walks this list. */
 export const CONTROLLERS = [
@@ -60,6 +62,7 @@ export const CONTROLLERS = [
   ApiClientsController,
   SandboxController,
   WebhooksController,
+  UploadsController,
   ClientApiController,
 ];
 
@@ -88,6 +91,7 @@ export class AppModule {
         DocumentsService,
         MemoService,
         PosSalesService,
+        ImportRunner,
         { provide: APP_GUARD, useClass: AuthGuard },
         { provide: APP_FILTER, useClass: ErrorsFilter },
       ],

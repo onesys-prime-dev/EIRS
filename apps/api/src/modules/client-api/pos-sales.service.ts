@@ -36,7 +36,8 @@ export class PosSalesService {
   async issue(
     db: TenantClient,
     actor: Actor & { branchLimit: string },
-    sale: Sale,
+    /** A file may leave the totals out. */
+    sale: Omit<Sale, 'expectedTotals'> & { expectedTotals: Partial<Sale['expectedTotals']> },
     channel: { source: 'api' | 'upload'; apiClientId: string | null },
   ): Promise<Issued> {
     const hash = contentHash(sale);
@@ -137,7 +138,8 @@ export class PosSalesService {
     if (at.getTime() > now + CLOCK_SLACK_MS) {
       throw new AppError('VALIDATION_FAILED', 'soldAt', 'The sale cannot be in the future.');
     }
-    if (at.getTime() < now - this.cfg.posSaleMaxAgeDays * 86_400_000) {
+    // Counted in calendar days: a file often gives only the date of a sale.
+    if (manilaDate(at) < manilaDate(new Date(now - this.cfg.posSaleMaxAgeDays * 86_400_000))) {
       throw new AppError(
         'VALIDATION_FAILED',
         'soldAt',
