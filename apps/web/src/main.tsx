@@ -20,6 +20,7 @@ import { DashboardPage } from './pages/dashboard';
 import { InvoiceEditorPage, ReplacementEditorPage } from './pages/invoice-editor';
 import { InvoiceViewPage } from './pages/invoice-view';
 import { ApiKeysPage, WebhooksPage } from './pages/integration';
+import { BirSettingsPage, TransmissionsPage } from './pages/bir';
 import { ExportPage } from './pages/export';
 import { LicensePage } from './pages/license';
 import { InvoicesPage } from './pages/invoices';
@@ -153,6 +154,14 @@ const router = createBrowserRouter([
                   {
                     element: <RequirePermission permission="apikey.manage" />,
                     children: [{ path: '/settings/api', element: <ApiKeysPage /> }],
+                  },
+                  {
+                    element: <RequirePermission permission="bir.manage" />,
+                    children: [{ path: '/settings/bir', element: <BirSettingsPage /> }],
+                  },
+                  {
+                    element: <RequirePermission permission="transmission.view" />,
+                    children: [{ path: '/transmissions', element: <TransmissionsPage /> }],
                   },
                   {
                     element: <RequirePermission permission="webhook.manage" />,

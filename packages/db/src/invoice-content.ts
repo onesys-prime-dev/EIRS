@@ -219,3 +219,27 @@ export function memoUnchanged(
 ): boolean {
   return memoContentHash(memo, items).equals(memo.contentHash);
 }
+
+/**
+ * The fingerprint of one e-document: the invoice's or memo's own fingerprint with the unique ID,
+ * class and amounts of this e-document. Written when the e-document is made, checked before it is
+ * sent.
+ */
+export function eisContentHash(e: {
+  documentType: string;
+  documentHash: string;
+  eisUniqueId: string;
+  transClass: string;
+  sales: string;
+  vat: string;
+  total: string;
+}): Buffer<ArrayBuffer> {
+  return contentHash({
+    [e.documentType]: e.documentHash,
+    eisUniqueId: e.eisUniqueId,
+    transClass: e.transClass,
+    sales: e.sales,
+    vat: e.vat,
+    total: e.total,
+  });
+}

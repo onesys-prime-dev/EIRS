@@ -23,6 +23,7 @@ import {
   formatDateTime,
 } from '../components/ui';
 import { useCan } from '../session';
+import { transmissionLabel } from '../transmission';
 
 export function MemosPage() {
   const list = useInfiniteQuery({
@@ -183,7 +184,9 @@ export function MemoViewPage() {
             {m.eisDocuments.map((e) => (
               <li key={e.eisUniqueId}>
                 Class {e.transClass}: <span className="font-mono">{e.eisUniqueId}</span>,{' '}
-                {!issued ? 'will not be sent' : e.status === 'pending' ? 'not yet sent' : e.status}
+                {!issued && e.status === 'pending'
+                  ? 'cancelled, will not be sent'
+                  : transmissionLabel(e.status)}
               </li>
             ))}
           </ul>

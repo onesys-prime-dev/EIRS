@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { birSettingsFromEnv, type BirSettings } from '@eirs/bir-adapter';
 import { KeyRing } from '@eirs/crypto';
 import { loadEnv, repoRoot, requireEnv } from '@eirs/db';
 
@@ -7,6 +8,10 @@ import { loadEnv, repoRoot, requireEnv } from '@eirs/db';
 export interface AppConfig {
   mode: 'A' | 'B';
   production: boolean;
+  /** Where BIR is reached, for the connection test. */
+  bir: BirSettings;
+  /** Least wait between two connection tests of one company. */
+  birTestCooldownMs: number;
   port: number;
   /** Address to listen on, and which proxies may say who the caller is. */
   host: string;
@@ -83,6 +88,8 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   const cfg: AppConfig = {
     mode: process.env.EIRS_MODE === 'B' ? 'B' : 'A',
     production,
+    bir: birSettingsFromEnv(),
+    birTestCooldownMs: 10_000,
     port: Number(process.env.API_PORT ?? 3000),
     // Loopback unless a proxy in another container has to reach it.
     host: process.env.API_HOST ?? '127.0.0.1',

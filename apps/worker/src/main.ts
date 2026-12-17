@@ -42,6 +42,26 @@ const scheduler = new Scheduler(
       next: (n) => new Date(n.getTime() + 10_000),
       run: () => runJob('webhook-deliver', db, cfg),
     },
+    {
+      name: 'bir-send',
+      next: (n) => new Date(n.getTime() + 10_000),
+      run: () => runJob('bir-send', db, cfg),
+    },
+    {
+      name: 'bir-result',
+      next: (n) => new Date(n.getTime() + 15_000),
+      run: () => runJob('bir-result', db, cfg),
+    },
+    {
+      name: 'bir-health',
+      next: (n) => new Date(n.getTime() + 60_000),
+      run: () => runJob('bir-health', db, cfg),
+    },
+    {
+      name: 'queue-age-alerts',
+      next: (n) => new Date(n.getTime() + 15 * 60_000),
+      run: () => runJob('queue-age-alerts', db, cfg),
+    },
   ],
   (job, e) => logger.error({ job, err: e instanceof Error ? e.message : String(e) }, 'job failed'),
 );

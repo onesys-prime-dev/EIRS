@@ -25,6 +25,8 @@ HTTPS_PORT=443
 BIND=0.0.0.0
 BACKUP_PATH=
 LICENSE_SERVER_URL=
+BIR_CERT_URL=
+BIR_LIVE_URL=
 SMTP_HOST=
 SMTP_PORT=587
 SMTP_USER=
@@ -47,6 +49,8 @@ Options
   --tls-cert FILE --tls-key FILE
                               the server's certificate and key (default: a temporary self-signed one)
   --license-server-url URL    our licence server (https only)
+  --bir-cert-url URL          BIR's certification address (https only)
+  --bir-live-url URL          BIR's live address (https only; set only after BIR gives it)
   --smtp-host H --smtp-port P --smtp-user U --mail-from ADDRESS
                               outgoing mail; the password is read from SMTP_PASSWORD or asked
   --http-port N --https-port N --bind ADDRESS
@@ -63,6 +67,8 @@ while [ $# -gt 0 ]; do
     --tls-cert) TLS_CERT=$2; shift 2 ;;
     --tls-key) TLS_KEY=$2; shift 2 ;;
     --license-server-url) LICENSE_SERVER_URL=$2; shift 2 ;;
+    --bir-cert-url) BIR_CERT_URL=$2; shift 2 ;;
+    --bir-live-url) BIR_LIVE_URL=$2; shift 2 ;;
     --smtp-host) SMTP_HOST=$2; shift 2 ;;
     --smtp-port) SMTP_PORT=$2; shift 2 ;;
     --smtp-user) SMTP_USER=$2; shift 2 ;;
@@ -85,6 +91,8 @@ for r in "${RECIPIENTS[@]}"; do
   printf '%s' "$r" | grep -Eq '^age1[0-9a-z]{50,}$' || die "Not an age public key: $r"
 done
 [ -z "$LICENSE_SERVER_URL" ] || case "$LICENSE_SERVER_URL" in https://*) ;; *) die "--license-server-url must be https" ;; esac
+[ -z "$BIR_CERT_URL" ] || case "$BIR_CERT_URL" in https://*) ;; *) die "--bir-cert-url must be https" ;; esac
+[ -z "$BIR_LIVE_URL" ] || case "$BIR_LIVE_URL" in https://*) ;; *) die "--bir-live-url must be https" ;; esac
 [ -z "$TLS_CERT$TLS_KEY" ] || { [ -f "$TLS_CERT" ] && [ -f "$TLS_KEY" ] || die "--tls-cert and --tls-key must both be given and exist"; }
 need openssl "Install it with the system's package manager."
 if [ "$SECRETS_ONLY" = 0 ]; then
@@ -209,6 +217,9 @@ DB_PORT=3306
 DB_NAME=eirs
 DB_SSL_CA=/run/eirs/db-ca.pem
 $( [ -z "$LICENSE_SERVER_URL" ] || echo "LICENSE_SERVER_URL=$LICENSE_SERVER_URL" )
+# BIR's addresses, as BIR gives them. The fake BIR is not allowed here (NODE_ENV=production).
+$( [ -z "$BIR_CERT_URL" ] || echo "BIR_CERT_URL=$BIR_CERT_URL" )
+$( [ -z "$BIR_LIVE_URL" ] || echo "BIR_LIVE_URL=$BIR_LIVE_URL" )
 EOF
   cat > "$DIR/env/api.env" <<EOF
 API_HOST=0.0.0.0

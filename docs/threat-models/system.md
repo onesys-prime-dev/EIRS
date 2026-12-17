@@ -28,8 +28,8 @@ Version 1, 16 December 2026. Review at every step gate; each step adds a threat 
 | S-2 | Stolen session cookie | TB-1 | `__Host-` cookie, HttpOnly, Secure, SameSite=Strict; server-side sessions, 15 min idle / 8 h absolute; new ID at login (AU-5) | B (Step 1; idle time-out and rotation tested) |
 | S-3 | Forged request from another site | TB-1 | SameSite=Strict + CSRF header + Origin check (AU-6) | B (Step 1; tested) |
 | S-4 | Stolen or guessed API key | TB-1, /v1 | 32-byte secret, stored as HMAC with pepper, constant-time compare, IP allowlist, 90-day life (API-1, API-2) | B (Step 7; `client-api.db.test.ts`) |
-| S-5 | Fake BIR server or man-in-the-middle on BIR traffic | TB-3 → TB-5 | TLS with certificate checks never off (CR-1, lint ban planned), outbound allowlist (INF-6) | P (Step 6) |
-| S-6 | Forged BIR callback | TB-5 → TB-3 | Verify BIR's callback signature (scheme to confirm from BIR's guide, S0.10); treat the callback only as a hint and confirm by inquiry | P (Step 6) |
+| S-5 | Fake BIR server or man-in-the-middle on BIR traffic | TB-3 → TB-5 | TLS with certificate checks never off (CR-1, lint ban on `rejectUnauthorized: false` and `NODE_TLS_REJECT_UNAUTHORIZED`), the adapter calls only the one configured address and never follows a redirect (INF-6) | B (Step 6; `adapter.test.ts`, lint). Not run against the real BIR |
+| S-6 | Forged BIR callback | TB-5 → TB-3 | Verify BIR's callback signature (scheme to confirm from BIR's guide, S0.10); treat the callback only as a hint and confirm by inquiry | Not applicable yet: the callback is not built; results come by inquiry only (Step 6) |
 | S-7 | Staff account takeover (Mode B) | TB-6 | VPN only, named accounts, 2-step, quarterly review (AU-7, INF-2) | P (Step 9) |
 
 ### Tampering
@@ -52,7 +52,7 @@ Version 1, 16 December 2026. Review at every step gate; each step adds a threat 
 |---|---|---|---|
 | R-1 | A user denies issuing, cancelling or changing something | Audit row in the same transaction as the change, with actor, role, IP, request ID, before/after (AL-1) | B for sign-in, company, branches, series, users (Step 1); each later step adds its actions |
 | R-2 | Staff deny looking at client data | Support grants with ticket, reason, second approver, 4-hour limit; every action audited with the grant ID (AZ-4) | P (Step 9) |
-| R-3 | Dispute over what was sent to BIR | `transmissions` keeps payload hash, result code, BIR reference per attempt | P (Step 6) |
+| R-3 | Dispute over what was sent to BIR | `transmissions` keeps payload hash, result code, BIR reference per attempt; insert-only apart from one result per row | B (Step 6; `bir.db.test.ts`) |
 
 ### Information disclosure
 
@@ -72,7 +72,7 @@ Version 1, 16 December 2026. Review at every step gate; each step adds a threat 
 |---|---|---|---|
 | D-1 | Request floods | WAF and anti-DDoS (Mode B), Nginx and app rate limits, body size limits (INF-4, WEB-2, API-5) | B (app limits and body sizes, Step 7); P (WAF, Nginx, Step 9) |
 | D-2 | Huge uploads or imports | Size and row limits, background processing (IN-2) | B (Step 7; residual risk in step-7.md) |
-| D-3 | BIR outage stops sales | Invoices are issued locally first; queue with retries; outage alerts; manual-invoice replacement flow (system-design §7.2, §8) | P (Step 6) |
+| D-3 | BIR outage stops sales | Invoices are issued locally first; queue with retries; outage alerts; manual-invoice replacement flow (system-design §7.2, §8) | B (Step 6: queue, retries, lost reply, indicator and alerts tested against the fake BIR) |
 | D-4 | Number series lock held too long | Short issue transaction, explicit 10 s timeout, load test (S3) | B (timeout; 1,000 parallel issues tested, Step 3). P: load test on the server (Step 9) |
 
 ### Elevation of privilege
@@ -82,7 +82,7 @@ Version 1, 16 December 2026. Review at every step gate; each step adds a threat 
 | E-1 | A route without a permission check | Deny-by-default guard; test fails on any route without a permission or public marker (AZ-1) | B (Step 1; `routes.test.ts`, route × role test) |
 | E-2 | Cashier acts outside their branch | Branch-scoped permissions from the matrix (AZ-2) | B (matrix; applied to drafts and invoices, tested, Step 3) |
 | E-3 | App user changes the schema or grants | `eirs_app` has no DDL and cannot grant; migrator cannot grant; tested (DB-2) | B |
-| E-4 | Sensitive action with a stolen but idle session | Step-up (password + code) for BIR keys, API keys, webhooks, full export, role changes (AU-3) | B for role changes (Step 1), API keys and webhooks (Step 7); P for BIR keys and export (Steps 6, 8) |
+| E-4 | Sensitive action with a stolen but idle session | Step-up (password + code) for BIR keys, API keys, webhooks, full export, role changes (AU-3) | B for role changes (Step 1), API keys and webhooks (Step 7), BIR keys (Step 6); export (Step 8) |
 
 ## 3. Residual risks and open items
 

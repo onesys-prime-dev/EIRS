@@ -29,7 +29,7 @@ Every one runs as a non-root user, with a read-only file system, all Linux capab
 - Linux (Ubuntu 24.04 LTS or similar), 4 CPU, 8 GB memory, 100 GB disk to start; Docker Engine 24
   or later with Compose v2; `openssl`; [`cosign`](https://docs.sigstore.dev/cosign/system_config/installation/).
 - A name for the system (for example `eirs.client.ph`) that points to the server, and a TLS certificate for it.
-- Outbound: our licence server (https), the client's mail server, and later BIR's EIS. Inbound: 443
+- Outbound: our licence server (https), the client's mail server, and BIR's EIS (the certification address, and the live one once BIR gives it). Inbound: 443
   and 80 from the client's network only. SSH only from the client's administrators.
 - Backup storage the server can write to but not delete from (object lock or a mounted share that the
   server cannot delete from), kept in the Philippines.
@@ -56,6 +56,7 @@ Every one runs as a non-root user, with a read-only file system, all Linux capab
      --backup-recipient age1... --backup-recipient age1... \
      --backup-path /mnt/eirs-backups \
      --license-server-url https://license.example.com \
+     --bir-cert-url https://<address BIR gave for certification> \
      --smtp-host mail.client.ph --smtp-user eirs@client.ph --mail-from eirs@client.ph
    ```
 

@@ -9,10 +9,26 @@
   },
   "include": ["src"],
   "references": [
-    { "path": "../../packages/shared" },
-    { "path": "../../packages/db" },
-    { "path": "../../packages/crypto" },
-    { "path": "../../packages/tax-engine" },
-    { "path": "../../packages/documents" }
+    {
+      "path": "../../packages/shared"
+    },
+    {
+      "path": "../../packages/db"
+    },
+    {
+      "path": "../../packages/crypto"
+    },
+    {
+      "path": "../../packages/tax-engine"
+    },
+    {
+      "path": "../../packages/documents"
+    },
+    {
+      "path": "../../packages/bir-adapter"
+    },
+    {
+      "path": "../fake-bir"
+    }
   ]
 }

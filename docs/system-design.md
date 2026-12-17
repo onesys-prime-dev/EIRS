@@ -385,6 +385,8 @@ interface BirAdapter {
 - Credentials come from a `CredentialResolver`: in Mode A the client's own; in Mode B per company, or the ESP's if BIR says so (B7). Private keys are decrypted only inside the worker, in memory (SEC-KM-3).
 - `environment`: `certification` (eis-cert.bir.gov.ph) or `live`. Switching a company to live needs a recorded Permit to Transmit, a step-up login by the client admin, and is audited.
 
+**As built (Step 6).** The adapter is plain functions and one `BirClient` class (`login`, `submit`, `inquire`), not the single interface above; the rules about addresses live in `settings.ts` (one address per environment from `BIR_BASE_URL` for the fake, `BIR_CERT_URL`, `BIR_LIVE_URL`; https except to this machine; the fake BIR refused when `NODE_ENV=production`; a sandbox company refused for live) and are used by the worker and by the settings screen's connection test. The client never follows a redirect and never calls any other address (INF-6). Version folders (`v2_3/`) are not made yet: there is one version. The callback is not built; results come by inquiry only. The details of BIR's format that are not in the research (field names for buyer and items, the correction codes) are in [fake-bir-assumptions.md](fake-bir-assumptions.md) A-18 and A-19 and must be checked against BIR's files when they are saved to `docs/bir/`.
+
 ### 8.2 Sending pipeline (worker)
 
 The unit of sending is an **e-document** (`eis_documents` row: one per invoice or credit memo per transaction class).
@@ -405,11 +407,18 @@ inquiry job (or callback PUT)
   → permanent (SYN004 format, ERR002 date, ERR004 totals, ERR011–015): failed_needs_action; alert our on-call
 ```
 
+- **As built:** two worker jobs. `bir-send` (every 10 s) takes, for each company with documents due, up to 100 e-documents with `SELECT … FOR UPDATE SKIP LOCKED`, locks their invoice or memo rows, skips cancelled ones, marks the rest `sending` with a 5-minute lease, re-checks each against its fingerprint, builds and signs the payloads, **stores the batch (submit ID) and one `transmissions` row per e-document, then calls BIR**, and marks the documents `received` when BIR acknowledges the batch. `bir-result` (every 15 s) asks BIR about each batch that is due and settles every document. A run that died after claiming leaves documents `sending` with an expired lease; the next run puts them back unless a batch is waiting for its result.
+- **Settling a batch:** `SUC001` → `registered`, with the `invoice.transmitted` or `memo.transmitted` webhook once all e-documents of that invoice or memo are registered. `SYN003` → `duplicate`: registered if an earlier try of ours was accepted, otherwise `received` plus a SEV-3 alert asking someone to confirm in BIR's portal. A result code that means "fix a setting or key" (`ERR001`, `ERR006`, `SYN002`) → `failed_needs_action`, SEV-3; any other refusal → `failed_needs_action`, SEV-2. Either way the audit trail gets `transmission.failed_needs_action` and the `…transmission_failed` webhook goes out. BIR saying it never got the batch (process status 03) → the documents go back to `retrying` at once, with the same unique IDs, in a new batch. A document missing from a finished result is treated the same way.
+- **Inquiry waits** for a batch still processing: 15 s, 1 min, 5 min, 15 min, then every hour; after 72 hours a SEV-2 alert.
+- **Pacing:** the certification portal allows one call every 10 seconds per application (E19). `bir-send`, `bir-result` and `bir-health` reserve their turn through one shared gate per company, so they queue instead of colliding. Calls inside a login renewal are not gated; an E19 there is a "retry". The fake BIR and live are not gated.
+- **Held, not failed:** no credential saved, no EIS certificate number, an expired credential, no address for the environment, the fake BIR on a production server, a sandbox company set to live, or a clock more than 8 minutes off network time: the documents stay `pending`, one alert is raised for the cause, and sending resumes by itself once it is fixed (the alert is then resolved). The clock check uses SNTP (`BIR_NTP_SERVER`, default `ph.pool.ntp.org`) and is cached for 5 minutes; an unreachable time server does not stop sending (BIR's own E05 check still applies).
+- **Content check:** before sending, the invoice or memo must match its stored fingerprint and the e-document its own. A mismatch is a **SEV-1** alert, the document is **not** sent and goes to `failed_needs_action`. A debit memo has no place in BIR's JSON v2.1 and is refused the same way (SEV-2) [A-6].
+- **Changing environment** (fake ↔ certification ↔ live) is refused while any e-document is still waiting, retrying or needing action, so a document made for one environment never leaves for another. This is stricter than the plan and is recorded as a deviation.
 - **Retry waits:** 1, 5, 15, 60 minutes, then every 60 minutes until accepted. The EIS unique ID never changes, so a resend can never create a second BIR record.
 - **Cancelled invoices:** the dispatcher locks the invoice row (the same lock cancelling takes) when it claims its e-documents, and skips cancelled ones, so an invoice cannot be cancelled and sent at the same moment.
 - **Lost reply:** a timeout after sending counts as "unknown". The next step is always an inquiry, never a blind resend.
-- **Age alerts:** `queue-age-alerts` runs every 15 minutes and alerts when an e-document has not reached **received** after 24 hours and 48 hours (BIR's limit is 3 calendar days, RR 8-2022 and RMC 110-2026). Waiting for final registration (up to the next business day) does not raise these alerts.
-- **Callback** (optional, decision C15): if used, `POST /bir/callback` checks BIR's signature and feeds the same result handler as inquiry. Inquiry stays as a backup.
+- **Age alerts:** `queue-age-alerts` runs every 15 minutes and alerts (SEV-3 after 24 hours, SEV-2 after 48) when an e-document has not reached **received** (BIR's limit is 3 calendar days, RR 8-2022 and RMC 110-2026). Waiting for final registration (up to the next business day) does not raise these alerts. Cancelled documents are not counted. Each alert is made once per oldest document and is resolved when the queue clears.
+- **Callback** (optional, decision C15): **not built**. If it is added, `POST /bir/callback` checks BIR's signature and feeds the same result handler as inquiry. Inquiry stays as the primary path.
 - **Test data never goes live:** sandbox companies (section 10.3) are bound to the fake BIR or the certification portal only; the dispatcher refuses otherwise.
 
 ### 8.3 Transmission status (shown to users)
@@ -428,16 +437,17 @@ An invoice's transmission status shown on screen is the **least advanced** of it
 
 - The `bir-health` job runs every 60 seconds per active BIR credential and stores the result in `system_status`.
 - **Online:** last BIR check succeeded within 60 seconds and the failed queue is below the threshold.
-- **Degraded:** BIR reachable, but failed or retrying documents are above N, or the oldest waiting document is older than X (values in settings, to set from volumes).
+- **Degraded:** BIR reachable, but at least one document needs action, or the oldest waiting document is older than 30 minutes (constants in `apps/worker/src/bir/health.ts` for now; set them from real volumes).
 - **Offline:** last successful check older than 120 seconds.
-- The header polls `GET /api/status` every 30 seconds and shows the badge with the count of documents waiting. Issuing continues while offline.
+- A blip is not an outage: after one failed check the light keeps its old state until two minutes have passed without a good one. The probe signs in with its own client, never the sender's session.
+- The header polls `GET /api/status` every 30 seconds and shows the badge with the count of documents waiting and the count needing action. If the worker has stopped (the stored light is more than 3 minutes old) the badge shows Offline. A company with no credential yet shows "BIR not set up". Issuing continues while offline.
 
 ## 9. Worker jobs
 
 | Job | Trigger | What it does |
 |---|---|---|
-| `transmit` / dispatcher | On issue; every 10 s | Section 8.2 |
-| `inquire` | After submit; backoff | Section 8.2 |
+| `bir-send` | Every 10 s | Section 8.2 (the dispatcher) |
+| `bir-result` | Every 15 s | Section 8.2 (asks BIR about each batch that is due) |
 | `bir-health` | Every 60 s | Indicator |
 | `queue-age-alerts` | Every 15 min | 24 h / 48 h alerts |
 | `render-pdf` | On issue | Section 7.4 |

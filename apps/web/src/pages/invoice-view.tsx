@@ -15,6 +15,7 @@ import {
   formatDateTime,
 } from '../components/ui';
 import { useCan } from '../session';
+import { transmissionLabel } from '../transmission';
 
 function EmailDialog({ id, open, onClose }: { id: string; open: boolean; onClose: () => void }) {
   const [to, setTo] = useState('');
@@ -244,13 +245,14 @@ export function InvoiceViewPage() {
               <li key={e.eisUniqueId}>
                 Class {e.transClass}: <span className="font-mono">{e.eisUniqueId}</span>, total{' '}
                 {e.total},{' '}
-                {!issued ? 'will not be sent' : e.status === 'pending' ? 'not yet sent' : e.status}
+                {!issued && e.status === 'pending'
+                  ? 'cancelled, will not be sent'
+                  : transmissionLabel(e.status)}
               </li>
             ))}
           </ul>
           <p className="mt-2 text-xs text-slate-500">
-            Sending to BIR is not built yet. The first PDF download is the original; later copies
-            are marked REPRINT.
+            The first PDF download is the original; later copies are marked REPRINT.
           </p>
         </Card>
       </div>

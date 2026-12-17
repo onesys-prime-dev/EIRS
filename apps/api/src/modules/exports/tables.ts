@@ -63,6 +63,9 @@ export const TABLES: readonly TableSpec[] = [
   table('memos', 'Memo'),
   table('memo_items', 'MemoItem'),
   table('eis_documents', 'EisDocument'),
+  table('transmission_batches', 'TransmissionBatch'),
+  table('transmissions', 'Transmission'),
+  table('alerts', 'Alert'),
   table('document_files', 'DocumentFile', { omit: ['path'] }),
   table('api_clients', 'ApiClient', { omit: ['secret_hash'] }),
   table('webhooks', 'Webhook', { omit: ['secret_enc'] }),
@@ -76,6 +79,9 @@ export const TABLES: readonly TableSpec[] = [
 /** Company tables deliberately not in the export. */
 export const NOT_EXPORTED: Readonly<Record<string, string>> = {
   ExportJob: 'The list of exports themselves.',
+  BirCredential:
+    "The company's BIR keys and password: secrets, kept with BIR and the client, never in a package.",
+  SystemStatus: 'The live Online / Offline light: no business record.',
 };
 
 /** Fingerprints that are part of the record: written as hex. Named one by one. */

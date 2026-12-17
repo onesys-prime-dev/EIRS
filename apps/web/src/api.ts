@@ -610,3 +610,62 @@ export async function download(path: string): Promise<void> {
   a.click();
   URL.revokeObjectURL(url);
 }
+
+export const put = <T>(path: string, body: unknown) => api<T>('PUT', path, body);
+
+export type BirEnvironment = 'fake' | 'certification' | 'live';
+
+export interface BirCredentialInfo {
+  environment: BirEnvironment;
+  version: number;
+  applicationId: string;
+  userId: string;
+  eisKeyId: string;
+  validFrom: string | null;
+  validTo: string | null;
+  createdAt: string;
+  secretsSet: boolean;
+}
+
+export interface BirSettingsInfo {
+  environment: BirEnvironment;
+  eisCertNumber: string | null;
+  sandbox: boolean;
+  allowedEnvironments: BirEnvironment[];
+  credentials: BirCredentialInfo[];
+}
+
+export interface BirStatus {
+  status: 'online' | 'offline' | 'degraded' | 'not_set_up';
+  environment: BirEnvironment;
+  lastOkAt: string | null;
+  waiting: number;
+  failed: number;
+  oldestWaitingAt: string | null;
+  openAlerts: number;
+}
+
+export interface TransmissionItem {
+  id: string;
+  documentType: 'invoice' | 'memo';
+  documentId: string;
+  serialNo: string | null;
+  transClass: string;
+  status: string;
+  attempts: number;
+  nextAttemptAt: string | null;
+  createdAt: string;
+  registeredAt: string | null;
+  lastResultCode: string | null;
+  lastResultMessage: string | null;
+}
+
+export interface AlertItem {
+  id: string;
+  type: string;
+  severity: 'SEV1' | 'SEV2' | 'SEV3' | 'SEV4';
+  message: string;
+  createdAt: string;
+  acknowledgedAt: string | null;
+  resolvedAt: string | null;
+}

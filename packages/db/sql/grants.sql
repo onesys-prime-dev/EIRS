@@ -78,3 +78,17 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON {{db}}.import_jobs TO {{app}};
 GRANT SELECT, INSERT, UPDATE, DELETE ON {{db}}.import_rows TO {{app}};
 -- Full exports: the record of who took the data stays; the file is deleted when it expires.
 GRANT SELECT, INSERT, UPDATE ON {{db}}.export_jobs TO {{app}};
+
+-- BIR sending (Step 6). The credentials are written by the BIR settings screen and read by the sender.
+GRANT SELECT, INSERT ON {{db}}.bir_credentials TO {{app}};
+GRANT UPDATE (status) ON {{db}}.bir_credentials TO {{app}};
+GRANT SELECT, INSERT ON {{db}}.transmission_batches TO {{app}};
+GRANT UPDATE (bir_batch_reference, http_status, response_code, status, next_inquiry_at, inquiries)
+  ON {{db}}.transmission_batches TO {{app}};
+GRANT SELECT, INSERT ON {{db}}.transmissions TO {{app}};
+GRANT UPDATE (status, result_code, result_message, bir_reference, result_at)
+  ON {{db}}.transmissions TO {{app}};
+-- The light is one row per company and environment, rewritten on each check.
+GRANT SELECT, INSERT, UPDATE ON {{db}}.system_status TO {{app}};
+GRANT SELECT, INSERT ON {{db}}.alerts TO {{app}};
+GRANT UPDATE (acknowledged_by, acknowledged_at, resolved_at) ON {{db}}.alerts TO {{app}};

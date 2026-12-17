@@ -218,6 +218,8 @@ Each step lists build tasks, security tasks, tests, the gate and the Annex A evi
 | S6.8 | NTP checks; refuse to send if the clock is off by more than a safe margin | |
 | S6.9 | Run BIR's certification tests on the portal from staging | Test credentials only |
 
+**Status (17 December 2026, branch `build/step-6`, local only until the repository is private):** S6.2 to S6.8 built and tested against the fake BIR (`packages/bir-adapter`, `apps/worker/src/bir/`, `apps/api/src/modules/bir/`, the BIR screens). **S6.1 and S6.9 are not done:** BIR's official files are not in the repository and the portal and staging are not available. The outbound allowlist (S6.7) is the adapter's single configured address per environment plus SNTP to one named server; the licence server, SMTP and backup storage calls are made by their own code paths. Threat model: [threat-models/step-6.md](threat-models/step-6.md).
+
 **Security gate 6:** BIR private keys never appear in logs, errors or the database in plain form (test); the lost-reply scenario on the fake server produces one record; certification tests pass.
 **Evidence:** item 11 screenshots (Online, Offline, Degraded); item 14.1 certification results.
 

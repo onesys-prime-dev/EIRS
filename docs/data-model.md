@@ -273,22 +273,28 @@ Unique: `(company_id, branch_id, doc_type, serial_number)`. Indexes: `(company_i
 
 Unique `(document_type, document_id, trans_class)`, `(eis_unique_id)`. Index `(company_id, status, next_attempt_at)`. Immutable except the bold columns.
 
-### bir_credentials (co; `company_id` NULL for ESP-level credentials if BIR requires them)
+### bir_credentials (co)
+A new version replaces the old one; the old is kept as `revoked` (never changed or deleted). Unique `(company_id, environment, version)`.
+
 | Column | Type | Notes |
 |---|---|---|
-| environment | ENUM('certification','live') | |
-| application_id | VARCHAR(100) | As BIR issues (as reported) |
-| app_key | enc | |
-| signing_private_key | enc | Taxpayer's JWS key (shown once on BIR's portal) |
-| bir_public_key | TEXT | BIR's public key for the session key |
-| accreditation_or_cert_id | VARCHAR(50) | |
-| valid_from, valid_to | DATE | |
-| status | ENUM('active','revoked') | |
+| environment | ENUM('fake','certification','live') | |
+| version | SMALLINT | 1, 2, … per company and environment |
+| application_id | VARCHAR(100) | As BIR issues |
+| user_id | VARCHAR(100) | BIR user for the login |
+| app_key_enc | enc | Application key (signs the login call) |
+| password_enc | enc | BIR password |
+| signing_key_enc | enc | Taxpayer's RSA key that signs each document (PEM) |
+| bir_public_key | TEXT | BIR's public key for the login data; not secret |
+| eis_key_id | VARCHAR(100) | The key ID BIR knows our signing key by (JWS `kid`) |
+| valid_from, valid_to | DATE NULL | The sender refuses an expired credential |
+| status | ENUM('active','revoked') | Updatable: active → revoked only |
+| created_at, created_by | | |
 
-Readable only by the worker's code path; the API never returns the enc columns.
+The three enc columns are field-encrypted with the company, table, column and row ID as context. Only the worker's sender, the health probe and the connection test read them; the API never returns them and the audit record holds only the environment, version, application ID and key ID. The EIS certificate number is the company's (`companies.eis_cert_number`).
 
 ### transmission_batches (co)
-`(environment, bir_batch_reference VARCHAR(100) NULL, submitted_at, doc_count SMALLINT, request_sha256, http_status, response_code, status ENUM('submitted','resolved','failed'), standard columns)`.
+One call to BIR's submit service. The submit ID is made and stored **before** the call. `(environment, submit_id VARCHAR(64) UNIQUE, bir_batch_reference VARCHAR(100) NULL, doc_count SMALLINT, request_sha256, http_status, response_code, status ENUM('submitted','resolved','failed'), submitted_at, next_inquiry_at NULL, inquiries SMALLINT)`. Updatable: reference, http status, response code, status, next inquiry, inquiries; never deleted. Index `(company_id, status, next_inquiry_at)`.
 
 ### transmissions (co) — one row per attempt
 | Column | Type | Notes |
@@ -326,10 +332,10 @@ Unique `(eis_document_id, attempt_no)`.
 Index `(status, run_at)`. Done jobs are deleted after 30 days.
 
 ### system_status
-`(key VARCHAR(100) PK, company_id NULL, status ENUM('online','offline','degraded'), last_ok_at, last_error_at, detail JSON, updated_at)`. Key e.g. `bir:<company>:<environment>`.
+`(key VARCHAR(100) PK, company_id NULL, status ENUM('online','offline','degraded'), last_ok_at, last_error_at, detail JSON, updated_at)`. Key `bir:<company>:<environment>`; written by the `bir-health` job.
 
 ### alerts (co, `company_id` NULL for platform)
-`(type, severity ENUM('SEV1','SEV2','SEV3','SEV4'), message, detail JSON, created_at, acknowledged_by, acknowledged_at, resolved_at)`.
+`(type, severity ENUM('SEV1','SEV2','SEV3','SEV4'), message, detail JSON, dedupe_key VARCHAR(150), created_at, acknowledged_by, acknowledged_at, resolved_at)`. Unique `(company_id, dedupe_key)`, so the same alert is never raised twice; the key carries the thing it is about (an e-document or batch ID, or an hour). Only the acknowledge and resolve columns can change; no delete. Messages hold no secret and no personal data.
 
 ## 8. Client integration, files, exit
 

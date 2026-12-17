@@ -1,7 +1,6 @@
 /** One BIR e-document for each transaction class on an invoice or memo (data-model §6). */
 import { randomInt } from 'node:crypto';
-import { contentHash } from '@eirs/crypto';
-import type { DocumentType, TenantClient } from '@eirs/db';
+import { eisContentHash, type DocumentType, type TenantClient } from '@eirs/db';
 import { Dec, Money, uuidv7 } from '@eirs/shared';
 
 const EIS_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -59,8 +58,9 @@ export async function createEisDocuments(
         salesAmount: c.sales,
         vatAmount: c.vat,
         totalAmount: total,
-        contentHash: contentHash({
-          [input.documentType]: input.documentHash.toString('hex'),
+        contentHash: eisContentHash({
+          documentType: input.documentType,
+          documentHash: input.documentHash.toString('hex'),
           eisUniqueId: eisId,
           transClass: c.transClass,
           sales: c.sales,

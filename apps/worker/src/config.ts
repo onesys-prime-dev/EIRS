@@ -3,6 +3,7 @@ import { createPrivateKey, createPublicKey, type KeyObject } from 'node:crypto';
 import { isAbsolute, resolve } from 'node:path';
 import { KeyRing } from '@eirs/crypto';
 import { loadEnv, repoRoot, requireEnv } from '@eirs/db';
+import { birSettingsFromEnv, type BirSettings } from '@eirs/bir-adapter';
 
 /** Worker settings. Key material is read from files, never from the database (SEC-CR). */
 export interface WorkerConfig {
@@ -18,6 +19,8 @@ export interface WorkerConfig {
   version: string;
   /** Set on a server where backups run (BACKUP_CHECK=on). */
   backupCheck?: boolean;
+  /** Where BIR is reached, per environment. */
+  bir: BirSettings;
 }
 
 function licenseSettings(mode: 'A' | 'B'): WorkerConfig['license'] {
@@ -52,6 +55,7 @@ export function loadWorkerConfig(): WorkerConfig {
     license: licenseSettings(mode),
     version: process.env.EIRS_VERSION ?? '0.1.0',
     backupCheck: process.env.BACKUP_CHECK === 'on',
+    bir: birSettingsFromEnv(),
     database: process.env.DB_TARGET === 'test' ? process.env.DB_TEST_NAME : process.env.DB_NAME,
     mode,
     fieldKeys: KeyRing.fromEnv(

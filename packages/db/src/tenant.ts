@@ -32,6 +32,11 @@ export const SCOPED_MODELS: ReadonlySet<string> = new Set([
   'ImportJob',
   'ImportRow',
   'ExportJob',
+  'BirCredential',
+  'TransmissionBatch',
+  'Transmission',
+  'SystemStatus',
+  'Alert',
   // Read-only through tenant clients; written by appendAudit() with raw SQL.
   'AuditLog',
 ]);

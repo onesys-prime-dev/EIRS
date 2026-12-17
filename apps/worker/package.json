@@ -11,6 +11,7 @@
     "keygen": "tsx --conditions=@eirs/source scripts/keygen.ts"
   },
   "dependencies": {
+    "@eirs/bir-adapter": "workspace:*",
     "@eirs/crypto": "workspace:*",
     "@eirs/db": "workspace:*",
     "@eirs/shared": "workspace:*",
@@ -18,5 +19,8 @@
   },
   "files": [
     "dist"
-  ]
+  ],
+  "devDependencies": {
+    "@eirs/fake-bir": "workspace:*"
+  }
 }

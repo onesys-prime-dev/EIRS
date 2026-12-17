@@ -205,6 +205,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@eirs/bir-adapter':
+        specifier: workspace:*
+        version: link:../../packages/bir-adapter
       '@eirs/crypto':
         specifier: workspace:*
         version: link:../../packages/crypto
@@ -263,6 +266,9 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
+      '@eirs/fake-bir':
+        specifier: workspace:*
+        version: link:../fake-bir
       '@types/express':
         specifier: 5.0.6
         version: 5.0.6
@@ -353,6 +359,9 @@ importers:
 
   apps/worker:
     dependencies:
+      '@eirs/bir-adapter':
+        specifier: workspace:*
+        version: link:../../packages/bir-adapter
       '@eirs/crypto':
         specifier: workspace:*
         version: link:../../packages/crypto
@@ -365,8 +374,16 @@ importers:
       pino:
         specifier: 10.4.0
         version: 10.4.0
+    devDependencies:
+      '@eirs/fake-bir':
+        specifier: workspace:*
+        version: link:../fake-bir
 
-  packages/bir-adapter: {}
+  packages/bir-adapter:
+    devDependencies:
+      '@eirs/fake-bir':
+        specifier: workspace:*
+        version: link:../../apps/fake-bir
 
   packages/crypto: {}
 

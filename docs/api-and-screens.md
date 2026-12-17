@@ -127,10 +127,11 @@ Session cookie + CSRF header on changes. All responses `Cache-Control: no-store`
 | GET | `/api/dashboard` | `invoice.view` (every company role) | Sales only with `sales.view`, BIR counts only with `transmission.view`; a cashier's branch limit applies |
 | GET | `/api/audit?from=&to=&actor=&action=&entity=` | `audit.view` | |
 | POST | `/api/audit/verify` | `audit.verify` | Starts a chain check; result shown on screen |
-| GET | `/api/transmissions`, `/api/transmissions/:documentId` | `transmission.view` | |
-| POST | `/api/transmissions/:documentId/retry` | `transmission.retry` | Only `failed_needs_action` documents |
-| GET | `/api/status` | any session | Indicator: online/offline/degraded, waiting count |
-| GET, POST | `/api/alerts`, `/api/alerts/:id/acknowledge` | `transmission.view` / `alert.acknowledge` | |
+| GET | `/api/transmissions` | `transmission.view` | E-documents, newest first; filter `status`, cursor paging (100). Default: everything not yet registered. Shows the last BIR answer |
+| POST | `/api/transmissions/:id/retry` | `transmission.retry` | `:id` is the e-document. Only `failed_needs_action`; not a cancelled document; audited; same unique ID |
+| GET | `/api/status` | `invoice.view` (every company role) | Indicator: online/offline/degraded/not set up, waiting count, failed count, open alerts. Shown offline when the worker's last write is more than 3 minutes old |
+| GET | `/api/alerts` | `transmission.view` | Open alerts (`?open=false` for all) |
+| POST | `/api/alerts/:id/acknowledge` | `alert.acknowledge` | Audited |
 
 ### Integration, exit, settings
 | Method | Path | Permission |
@@ -142,9 +143,9 @@ Session cookie + CSRF header on changes. All responses `Cache-Control: no-store`
 | POST, GET | `/api/uploads`, `/api/uploads/:id`, GET `/api/uploads/options`, `/:id/result` | `upload.create` |
 | GET, POST | `/api/exports` (list, start one) | `export.full` (step-up) |
 | GET | `/api/exports/:id/file` | `export.full` | The package. The stored file's checksum is checked first; the link ends 7 days after the export is ready |
-| GET, PUT | `/api/bir/credentials` | `bir.manage` (keys write-only, never returned) |
-| POST | `/api/bir/environment` | `bir.manage` (live needs Permit to Transmit recorded) |
-| POST | `/api/bir/test-connection` | `bir.manage` |
+| GET, PUT | `/api/bir/credentials` | `bir.manage` (step-up; GET too). Secrets are write-only and never returned; GET shows metadata and which environments are allowed. PUT saves a new version (RSA key of 2,048 bits or more required) and revokes the old |
+| POST | `/api/bir/environment` | `bir.manage`. Needs the EIS certificate number and a saved credential for the target; refused while any e-document is waiting or needs action; a sandbox company can never choose live; the fake BIR is refused on a production server. The Permit to Transmit is **not** required (RMC 98-2026: only on the Commissioner's directive) |
+| POST | `/api/bir/test-connection` | `bir.manage`. Signs in with the saved credentials; says what failed, never the values; one test every 10 seconds per company |
 | GET, PATCH | `/api/settings` | `company.view` / `settings.manage` |
 | GET, POST | `/api/license` | `license.manage` (Mode A); works while the company is read-only, so a lapsed licence can be replaced. GET shows the status, POST loads a licence file |
 | GET | `/api/system/version` | public | Name, version, release (item 10) |
@@ -250,8 +251,7 @@ All reports: screen + PDF + XLSX, software name and version in the footer, gener
 | Master data | Customers list and form | `/customers` | `customer.view` | 2 |
 | | Products list and form | `/products` | `product.view` | 2 |
 | Reports | Report picker; each report with filters and download | `/reports`, `/reports/:report` | `report.view` | 5 |
-| BIR | Transmissions: waiting, failed (with reason), accepted; retry | `/transmissions` | `transmission.view` | 6 |
-| | Alerts | `/alerts` | `transmission.view` | 6 |
+| BIR | Transmissions: waiting, failed (with reason), accepted; retry; alerts with "Mark as seen" | `/transmissions` | `transmission.view` | 6 |
 | Audit | Audit trail search; verify chain | `/audit` | `audit.view` | 1 |
 | Upload | Upload sales file; results with download | `/uploads` | `upload.create` | 7 |
 | Settings | Company details and BIR permits | `/settings/company` | `company.view` | 1 |

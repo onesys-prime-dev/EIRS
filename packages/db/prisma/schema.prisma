@@ -917,6 +917,140 @@ model EisDocument {
   @@map("eis_documents")
 }
 
+enum CredentialStatus {
+  active
+  revoked
+}
+
+/// What BIR gave a company for one environment. Secrets are encrypted fields, read only by the
+/// worker's sender and written only through the BIR settings screen. A new version replaces the
+/// old one, which is marked revoked (never overwritten or deleted).
+model BirCredential {
+  id            String           @id @db.Char(36)
+  companyId     String           @map("company_id") @db.Char(36)
+  environment   BirEnvironment
+  version       Int              @db.SmallInt
+  applicationId String           @map("application_id") @db.VarChar(100)
+  userId        String           @map("user_id") @db.VarChar(100)
+  appKeyEnc     Bytes            @map("app_key_enc") @db.VarBinary(400)
+  passwordEnc   Bytes            @map("password_enc") @db.VarBinary(400)
+  signingKeyEnc Bytes            @map("signing_key_enc") @db.VarBinary(8000)
+  /// BIR's public key (PEM), not secret.
+  birPublicKey  String           @map("bir_public_key") @db.Text
+  eisKeyId      String           @map("eis_key_id") @db.VarChar(100)
+  validFrom     DateTime?        @map("valid_from") @db.Date
+  validTo       DateTime?        @map("valid_to") @db.Date
+  status        CredentialStatus @default(active)
+  createdAt     DateTime         @default(now()) @map("created_at") @db.DateTime(3)
+  createdBy     String?          @map("created_by") @db.Char(36)
+
+  @@unique([companyId, environment, version])
+  @@map("bir_credentials")
+}
+
+enum BatchStatus {
+  submitted
+  resolved
+  failed
+}
+
+/// One call to BIR's submit service. The submit ID is made and stored before the call, so a lost
+/// reply can be asked about (system-design §8.2).
+model TransmissionBatch {
+  id                String         @id @db.Char(36)
+  companyId         String         @map("company_id") @db.Char(36)
+  environment       BirEnvironment
+  submitId          String         @unique @map("submit_id") @db.VarChar(64)
+  birBatchReference String?        @map("bir_batch_reference") @db.VarChar(100)
+  docCount          Int            @map("doc_count") @db.SmallInt
+  requestSha256     Bytes          @map("request_sha256") @db.Binary(32)
+  httpStatus        Int?           @map("http_status") @db.SmallInt
+  responseCode      String?        @map("response_code") @db.VarChar(20)
+  status            BatchStatus    @default(submitted)
+  submittedAt       DateTime       @map("submitted_at") @db.DateTime(3)
+  /// When to ask BIR for the result next.
+  nextInquiryAt     DateTime?      @map("next_inquiry_at") @db.DateTime(3)
+  inquiries         Int            @default(0) @db.SmallInt
+
+  @@index([companyId, status, nextInquiryAt])
+  @@map("transmission_batches")
+}
+
+enum TransmissionStatus {
+  sent
+  accepted
+  rejected
+  duplicate
+  unknown
+  error
+}
+
+/// One row per attempt to send one e-document.
+model Transmission {
+  id            String             @id @db.Char(36)
+  companyId     String             @map("company_id") @db.Char(36)
+  eisDocumentId String             @map("eis_document_id") @db.Char(36)
+  batchId       String?            @map("batch_id") @db.Char(36)
+  attemptNo     Int                @map("attempt_no") @db.SmallInt
+  payloadSha256 Bytes              @map("payload_sha256") @db.Binary(32)
+  status        TransmissionStatus @default(sent)
+  resultCode    String?            @map("result_code") @db.VarChar(20)
+  resultMessage String?            @map("result_message") @db.VarChar(500)
+  birReference  String?            @map("bir_reference") @db.VarChar(100)
+  sentAt        DateTime           @map("sent_at") @db.DateTime(3)
+  resultAt      DateTime?          @map("result_at") @db.DateTime(3)
+
+  @@unique([eisDocumentId, attemptNo])
+  @@index([companyId, batchId])
+  @@map("transmissions")
+}
+
+enum IndicatorStatus {
+  online
+  offline
+  degraded
+}
+
+/// The Online / Offline / Degraded light (system-design §8.4). One row per company and environment.
+model SystemStatus {
+  key         String          @id @db.VarChar(100)
+  companyId   String?         @map("company_id") @db.Char(36)
+  status      IndicatorStatus
+  lastOkAt    DateTime?       @map("last_ok_at") @db.DateTime(3)
+  lastErrorAt DateTime?       @map("last_error_at") @db.DateTime(3)
+  detail      Json?
+  updatedAt   DateTime        @map("updated_at") @db.DateTime(3)
+
+  @@index([companyId])
+  @@map("system_status")
+}
+
+enum AlertSeverity {
+  SEV1
+  SEV2
+  SEV3
+  SEV4
+}
+
+/// Things a person must look at. `dedupe_key` stops the same alert being raised again each minute.
+model Alert {
+  id             String        @id @db.Char(36)
+  companyId      String?       @map("company_id") @db.Char(36)
+  type           String        @db.VarChar(50)
+  severity       AlertSeverity
+  message        String        @db.VarChar(500)
+  detail         Json?
+  dedupeKey      String        @map("dedupe_key") @db.VarChar(150)
+  createdAt      DateTime      @map("created_at") @db.DateTime(3)
+  acknowledgedBy String?       @map("acknowledged_by") @db.Char(36)
+  acknowledgedAt DateTime?     @map("acknowledged_at") @db.DateTime(3)
+  resolvedAt     DateTime?     @map("resolved_at") @db.DateTime(3)
+
+  @@unique([companyId, dedupeKey])
+  @@index([companyId, resolvedAt, createdAt])
+  @@map("alerts")
+}
+
 enum FileKind {
   pdf
 }

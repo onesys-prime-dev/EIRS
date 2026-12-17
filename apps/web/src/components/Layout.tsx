@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router';
 import { errorText, post } from '../api';
 import { useCan, useMe, useResetCache, useVersion } from '../session';
+import { BirBadge } from '../pages/bir';
 import { Button, Dialog } from './ui';
 
 const ROLE_NAMES: Record<string, string> = {
@@ -138,6 +139,7 @@ export function Layout() {
           <span className="text-sm">{data.memberships[0]?.companyName}</span>
         )}
         {switchError && <span className="text-sm text-red-700">{switchError}</span>}
+        {can('invoice.view') && <BirBadge />}
         <span className="ml-auto text-sm text-slate-600">
           {data.user.name} · {roleName(data.role)}
         </span>
@@ -166,6 +168,7 @@ export function Layout() {
           {can('upload.create') && <NavItem to="/uploads">Upload sales</NavItem>}
           {can('customer.view') && <NavItem to="/customers">Customers</NavItem>}
           {can('product.view') && <NavItem to="/products">Products</NavItem>}
+          {can('transmission.view') && <NavItem to="/transmissions">BIR transmissions</NavItem>}
           {can('audit.view') && <NavItem to="/audit">Audit trail</NavItem>}
           {can('company.view') && (
             <>
@@ -179,6 +182,7 @@ export function Layout() {
           )}
           {can('tax.view') && <NavItem to="/settings/tax">Tax</NavItem>}
           {can('user.view') && <NavItem to="/settings/users">Users and roles</NavItem>}
+          {can('bir.manage') && <NavItem to="/settings/bir">BIR connection</NavItem>}
           {can('apikey.manage') && <NavItem to="/settings/api">API keys</NavItem>}
           {can('webhook.manage') && <NavItem to="/settings/webhooks">Webhooks</NavItem>}
           {can('export.full') && <NavItem to="/settings/export">Data export</NavItem>}

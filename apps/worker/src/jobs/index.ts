@@ -1,4 +1,8 @@
 import type { PrismaClient } from '@eirs/db';
+import { BirContext } from '../bir/context.js';
+import { runHealth, runQueueAgeAlerts } from '../bir/health.js';
+import { runResults } from '../bir/results.js';
+import { runSend } from '../bir/sender.js';
 import type { WorkerConfig } from '../config.js';
 import { logger } from '../logger.js';
 import { runAuditAnchor } from './audit-anchor.js';
@@ -16,7 +20,22 @@ export type JobName =
   | 'webhook-deliver'
   | 'field-key-rotate'
   | 'license-check'
-  | 'backup-check';
+  | 'backup-check'
+  | 'bir-send'
+  | 'bir-result'
+  | 'bir-health'
+  | 'queue-age-alerts';
+
+/** One context per process, so BIR logins are reused between runs. */
+const contexts = new WeakMap<WorkerConfig, BirContext>();
+function birContext(db: PrismaClient, cfg: WorkerConfig): BirContext {
+  let c = contexts.get(cfg);
+  if (!c) {
+    c = new BirContext(db, cfg.fieldKeys, { settings: cfg.bir });
+    contexts.set(cfg, c);
+  }
+  return c;
+}
 
 /** SEV-1 (security-baseline §7): the on-call person is paged from this log event. */
 function chainBroken(job: JobName, problems: ChainProblem[]): never {
@@ -72,6 +91,26 @@ export async function runJob(name: JobName, db: PrismaClient, cfg: WorkerConfig)
       // The on-call person is alerted from this log event (security-baseline §7).
       logger.error({ job: name, event: 'backup_problem', problems }, 'backups need attention');
       throw new Error(`${problems.length} backup(s) late or failed`);
+    }
+    case 'bir-send': {
+      const r = await runSend(birContext(db, cfg));
+      if (r.claimed + r.held > 0)
+        logger.info({ job: name, ...r, ms: Date.now() - started }, 'job done');
+      return;
+    }
+    case 'bir-result': {
+      const r = await runResults(birContext(db, cfg));
+      if (r.asked > 0) logger.info({ job: name, ...r, ms: Date.now() - started }, 'job done');
+      return;
+    }
+    case 'bir-health': {
+      const r = await runHealth(birContext(db, cfg));
+      if (r.degraded + r.offline > 0) logger.warn({ job: name, ...r }, 'BIR is not fully online');
+      return;
+    }
+    case 'queue-age-alerts': {
+      await runQueueAgeAlerts(birContext(db, cfg));
+      return;
     }
     case 'cleanup': {
       const r = await runCleanup(db);

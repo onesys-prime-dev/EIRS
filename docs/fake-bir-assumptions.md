@@ -43,6 +43,13 @@
 | A-15 | Credit memos carry negative amounts; sales and VAT must have the same sign (ERR004) | Third-party client | JSON v2.1 correction scenarios |
 | A-16 | `tokenExpiry` is yyyyMMddHHmmss, Philippine time | Not in the research | Guide v2.3 §7.1 |
 | A-17 | Only normal documents (`CorrYN = N`) count for the SYN003 duplicate check | Guide: "already registered as a normal e-invoice" | Guide v2.3 |
+| A-18 | The adapter sends correction code `01` for a return, `02` for a price adjustment and `09` for an error (`CORRECTION_CODE` in `packages/bir-adapter/src/payload.ts`) | The meanings of BIR's correction codes are not in the research | JSON v2.1 workbook; ask BIR |
+| A-19 | The JSON field names the adapter uses for the buyer (name, TIN, branch) and for each line (description, unit, quantity, price, amount, VAT, tax code) | Taken from the field list as reported, not from the workbook itself | JSON v2.1 workbook (`docs/bir/`, saved once the repository is private) |
+| A-20 | The adapter sends one e-document per transaction class, with only that class's lines; the amounts are the class's sales, VAT and total | Plan and EIS unique ID rules (one e-document per class) | Certification test cases |
+
+## What Step 6 did with this list
+
+S6.1 (checking every assumption against BIR's official files) is **not done**: the real BIR files are not in the repository, which is public until the repository is made private (decision 2026-12-16). The adapter was built to this list. Before the certification run, save BIR's files in `docs/bir/` and go through every row; a changed row is a change here, in the fake and in the adapter.
 
 ## Not modelled yet
 

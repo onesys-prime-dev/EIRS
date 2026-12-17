@@ -17,7 +17,7 @@
 | [architecture.md](architecture.md) | Architecture, trust boundaries, data flow and data lineage diagrams (Annex A 14.1, 14.2) |
 | [threat-models/system.md](threat-models/system.md) | Threat model for the whole system (STRIDE), with control status |
 | [threat-models/step-1.md](threat-models/step-1.md) | Threat model for Step 1: sign-in, sessions, permissions, company separation, audit anchors |
-| [threat-models/step-2.md](threat-models/step-2.md) to [step-5.md](threat-models/step-5.md), [step-7.md](threat-models/step-7.md), [step-8.md](threat-models/step-8.md) | Threat model for each later step's new features |
+| [threat-models/step-2.md](threat-models/step-2.md) to [step-5.md](threat-models/step-5.md), [step-6.md](threat-models/step-6.md), [step-7.md](threat-models/step-7.md), [step-8.md](threat-models/step-8.md) | Threat model for each later step's new features |
 | [decisions/](decisions/README.md) | Decision records D-01 to D-15 |
 | [dependencies.md](dependencies.md) | Approved packages (Annex A item 15.3) and recorded exceptions |
 | [fake-bir-assumptions.md](fake-bir-assumptions.md) | What the fake BIR server assumes about BIR's EIS API, to check against BIR's files (S0.10) |

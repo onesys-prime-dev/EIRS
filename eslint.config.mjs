@@ -13,6 +13,14 @@ const bannedSyntax = [
     message: 'dangerouslySetInnerHTML is not allowed.',
   },
   {
+    selector: "Property[key.name='rejectUnauthorized'][value.value=false]",
+    message: 'TLS certificate checks are never turned off (SEC-CR-1).',
+  },
+  {
+    selector: "Literal[value='NODE_TLS_REJECT_UNAUTHORIZED']",
+    message: 'TLS certificate checks are never turned off (SEC-CR-1).',
+  },
+  {
     selector: 'MemberExpression[property.name=/^\\$(queryRawUnsafe|executeRawUnsafe)$/]',
     message: 'Use $queryRaw / $executeRaw with tagged templates (bound parameters).',
   },
@@ -97,6 +105,11 @@ export default tseslint.config(
   { files: ['packages/documents/src/**'], rules: boundary(['shared', 'tax-engine']) },
   { files: ['packages/db/src/**'], rules: boundary(['shared', 'crypto']) },
   { files: ['packages/bir-adapter/src/**'], rules: boundary(['shared', 'crypto']) },
+  // The adapter's tests run against the fake BIR server; its own code never imports it.
+  {
+    files: ['packages/bir-adapter/src/**/*.test.ts'],
+    rules: boundary(['shared', 'crypto', 'fake-bir']),
+  },
   { files: ['apps/web/src/**'], rules: boundary(['shared', 'tax-engine']) },
   {
     files: ['apps/web/src/**'],

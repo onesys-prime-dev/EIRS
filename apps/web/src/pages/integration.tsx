@@ -40,10 +40,10 @@ const ACTION_LABELS: Record<ApiAction, string> = {
 
 const EVENT_LABELS: Record<WebhookEvent, string> = {
   'invoice.cancelled': 'Invoice cancelled',
-  'invoice.transmitted': 'Invoice received by BIR (from Step 6)',
-  'invoice.transmission_failed': 'Invoice not accepted by BIR (from Step 6)',
-  'memo.transmitted': 'Credit memo received by BIR (from Step 6)',
-  'memo.transmission_failed': 'Credit memo not accepted by BIR (from Step 6)',
+  'invoice.transmitted': 'Invoice received by BIR',
+  'invoice.transmission_failed': 'Invoice not accepted by BIR',
+  'memo.transmitted': 'Credit memo received by BIR',
+  'memo.transmission_failed': 'Credit memo not accepted by BIR',
 };
 
 function toggle<T>(list: readonly T[], value: T): T[] {
