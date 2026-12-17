@@ -11,6 +11,7 @@
 | [backup-and-restore.md](backup-and-restore.md) | Backups: what is copied, how often, the officers' keys, restoring to a moment, the monthly test |
 | [../deploy/mode-a/README.md](../deploy/mode-a/README.md) | Installing and updating EIRS on a client's server (Docker; written, not yet run) |
 | [onboarding/client-onboarding-kit.md](onboarding/client-onboarding-kit.md), [onboarding/client-security-guide.md](onboarding/client-security-guide.md) | What we do with a new client (PTI, EIS certification, keys) and what the client must do to stay secure |
+| [runbooks/incident-response.md](runbooks/incident-response.md), [runbooks/notice-templates.md](runbooks/notice-templates.md), [runbooks/recovery-and-load-tests.md](runbooks/recovery-and-load-tests.md) | Step 9 drafts: incident steps and roster, BIR and NPC notice templates, recovery and load test plans (prepared, not yet exercised) |
 | [support/remote-support.md](support/remote-support.md) | How we may reach a client's server: consent, time limit, record |
 | [security-baseline.md](security-baseline.md) | Security controls (SEC-xx), standards, settings, checks |
 | [architecture.md](architecture.md) | Architecture, trust boundaries, data flow and data lineage diagrams (Annex A 14.1, 14.2) |
