@@ -19,6 +19,7 @@ import type { Mailer } from '../../common/mailer.js';
 import { TenantDb } from '../../common/tenant-db.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { MAILER } from '../../config.js';
+import { ApprovalsService } from '../approvals/approvals.service.js';
 import { MemoBody, MemoPreviewBody } from '../memos/memo.schema.js';
 import { MemoService } from '../memos/memo.service.js';
 import { remainingByItem } from '../memos/remaining.js';
@@ -54,6 +55,7 @@ export class InvoicesController {
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(MAILER) private readonly mailer: Mailer,
     @Inject(MemoService) private readonly memos: MemoService,
+    @Inject(ApprovalsService) private readonly approvals: ApprovalsService,
   ) {}
 
   @Get()
@@ -226,8 +228,16 @@ export class InvoicesController {
     @Param(new ZodPipe(IdParam)) p: z.infer<typeof IdParam>,
     @Body(new ZodPipe(MemoBody)) body: z.infer<typeof MemoBody>,
   ) {
-    const memoId = await this.memos.issue(this.tdb.get(), currentActor(), p.id, body);
-    return { memoId };
+    const db = this.tdb.get();
+    const actor = currentActor();
+    // Checked now, so a request that could never be issued is not held for someone to approve.
+    if (await this.approvals.required()) await this.memos.preview(db, actor, p.id, body.lines);
+    return this.approvals.guarded(
+      'credit_memo',
+      `Credit memo (${body.reasonCode}) on invoice ${p.id}`,
+      { invoiceId: p.id, body },
+      async () => ({ memoId: await this.memos.issue(db, actor, p.id, body) }),
+    );
   }
 
   @Post(':id/email')

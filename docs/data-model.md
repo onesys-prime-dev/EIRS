@@ -337,6 +337,9 @@ Index `(status, run_at)`. Done jobs are deleted after 30 days.
 ### alerts (co, `company_id` NULL for platform)
 `(type, severity ENUM('SEV1','SEV2','SEV3','SEV4'), message, detail JSON, dedupe_key VARCHAR(150), created_at, acknowledged_by, acknowledged_at, resolved_at)`. Unique `(company_id, dedupe_key)`, so the same alert is never raised twice; the key carries the thing it is about (an e-document or batch ID, or an hour). Only the acknowledge and resolve columns can change; no delete. Messages hold no secret and no personal data.
 
+### pending_changes (co)
+`(kind ENUM('bir_credentials','bir_environment','credit_memo','approval_off'), summary VARCHAR(255) plain, payload_enc LONGBLOB encrypted field, status ENUM('pending','approved','rejected','failed'), requested_by, requested_at, expires_at, decided_by, decided_at, decision_note)`. Written when `companies.require_second_approval` is on. The app role can insert and can change only the decision columns; a trigger refuses approval by `requested_by`, any change to a decided row (except approved to failed) and any delete.
+
 ## 8. Client integration, files, exit
 
 ### api_clients (co)

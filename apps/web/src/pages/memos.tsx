@@ -330,15 +330,19 @@ export function NewMemoPage() {
         confirmLabel="Issue credit memo"
         onClose={() => setConfirm(false)}
         onConfirm={async () => {
-          const r = await post<{ memoId: string }>(`/api/invoices/${id}/memos`, {
-            reasonCode,
-            reason,
-            lines,
-            expectedTotal: totals?.totalAmount,
-          });
+          const r = await post<{ memoId?: string; pending?: boolean }>(
+            `/api/invoices/${id}/memos`,
+            {
+              reasonCode,
+              reason,
+              lines,
+              expectedTotal: totals?.totalAmount,
+            },
+          );
           await qc.invalidateQueries({ queryKey: ['memos'] });
           await qc.invalidateQueries({ queryKey: ['invoice', id] });
-          void navigate(`/memos/${r.memoId}`, { replace: true });
+          // Held for a second approval: nothing is issued yet.
+          void navigate(r.memoId ? `/memos/${r.memoId}` : '/approvals', { replace: true });
         }}
       />
     </>

@@ -90,5 +90,7 @@ GRANT UPDATE (status, result_code, result_message, bir_reference, result_at)
   ON {{db}}.transmissions TO {{app}};
 -- The light is one row per company and environment, rewritten on each check.
 GRANT SELECT, INSERT, UPDATE ON {{db}}.system_status TO {{app}};
+GRANT SELECT, INSERT ON {{db}}.pending_changes TO {{app}};
+GRANT UPDATE (status, decided_by, decided_at, decision_note) ON {{db}}.pending_changes TO {{app}};
 GRANT SELECT, INSERT ON {{db}}.alerts TO {{app}};
 GRANT UPDATE (acknowledged_by, acknowledged_at, resolved_at) ON {{db}}.alerts TO {{app}};

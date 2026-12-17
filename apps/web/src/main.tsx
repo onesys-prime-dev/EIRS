@@ -20,6 +20,7 @@ import { DashboardPage } from './pages/dashboard';
 import { InvoiceEditorPage, ReplacementEditorPage } from './pages/invoice-editor';
 import { InvoiceViewPage } from './pages/invoice-view';
 import { ApiKeysPage, WebhooksPage } from './pages/integration';
+import { ApprovalsPage } from './pages/approvals';
 import { BirSettingsPage, TransmissionsPage } from './pages/bir';
 import { ExportPage } from './pages/export';
 import { LicensePage } from './pages/license';
@@ -158,6 +159,10 @@ const router = createBrowserRouter([
                   {
                     element: <RequirePermission permission="bir.manage" />,
                     children: [{ path: '/settings/bir', element: <BirSettingsPage /> }],
+                  },
+                  {
+                    element: <RequirePermission permission="invoice.view" />,
+                    children: [{ path: '/approvals', element: <ApprovalsPage /> }],
                   },
                   {
                     element: <RequirePermission permission="transmission.view" />,

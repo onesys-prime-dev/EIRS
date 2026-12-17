@@ -43,6 +43,9 @@ import { UploadsController } from './modules/uploads/uploads.controller.js';
 import { ExportController } from './modules/exports/export.controller.js';
 import { ExportService } from './modules/exports/export.service.js';
 import { BirController } from './modules/bir/bir.controller.js';
+import { BirSettingsService } from './modules/bir/bir-settings.service.js';
+import { ApprovalsController } from './modules/approvals/approvals.controller.js';
+import { ApprovalsService } from './modules/approvals/approvals.service.js';
 import { LicenseController } from './modules/system/license.controller.js';
 import { LicenseService } from './common/license.service.js';
 
@@ -72,6 +75,7 @@ export const CONTROLLERS = [
   ExportController,
   LicenseController,
   BirController,
+  ApprovalsController,
   ClientApiController,
 ];
 
@@ -100,6 +104,8 @@ export class AppModule {
         InvoiceService,
         DocumentsService,
         MemoService,
+        BirSettingsService,
+        ApprovalsService,
         PosSalesService,
         ImportRunner,
         ExportService,

@@ -58,6 +58,7 @@ model Company {
   permitToTransmitNo      String?        @map("permit_to_transmit_no") @db.VarChar(50)
   pttDate                 DateTime?      @map("ptt_date") @db.Date
   birEnvironment          BirEnvironment @default(fake) @map("bir_environment")
+  requireSecondApproval   Boolean        @default(false) @map("require_second_approval")
   accessMode              AccessMode     @default(active) @map("access_mode")
   sandboxOf               String?        @map("sandbox_of") @db.Char(36)
   /// Generated column (migration SQL): tin + branch code when not a sandbox, else NULL. Unique.
@@ -1339,4 +1340,38 @@ model ExportJob {
   @@index([companyId, createdAt])
   @@index([status])
   @@map("export_jobs")
+}
+
+enum ChangeKind {
+  bir_credentials
+  bir_environment
+  credit_memo
+  approval_off
+}
+
+enum ChangeStatus {
+  pending
+  approved
+  rejected
+  failed
+}
+
+/// A change held until a second person approves it (company setting require_second_approval).
+/// The payload (BIR keys, memo lines) is an encrypted field; the summary is plain and holds no secret.
+model PendingChange {
+  id           String       @id @db.Char(36)
+  companyId    String       @map("company_id") @db.Char(36)
+  kind         ChangeKind
+  summary      String       @db.VarChar(255)
+  payloadEnc   Bytes        @map("payload_enc")
+  status       ChangeStatus @default(pending)
+  requestedBy  String       @map("requested_by") @db.Char(36)
+  requestedAt  DateTime     @map("requested_at") @db.DateTime(3)
+  expiresAt    DateTime     @map("expires_at") @db.DateTime(3)
+  decidedBy    String?      @map("decided_by") @db.Char(36)
+  decidedAt    DateTime?    @map("decided_at") @db.DateTime(3)
+  decisionNote String?      @map("decision_note") @db.VarChar(500)
+
+  @@index([companyId, status, requestedAt])
+  @@map("pending_changes")
 }

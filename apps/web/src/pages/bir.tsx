@@ -99,14 +99,18 @@ export function BirSettingsPage() {
 
   function save() {
     run(async () => {
-      await put('/api/bir/credentials', {
+      const r = await put<{ pending?: boolean }>('/api/bir/credentials', {
         ...form,
         validFrom: form.validFrom || null,
         validTo: form.validTo || null,
       });
       // The secrets are on the server now; they do not stay in this page.
       setForm((f) => ({ ...emptyForm, environment: f.environment }));
-      setNotice('Saved. The old credentials for this environment were replaced.');
+      setNotice(
+        r.pending
+          ? 'Held. A second administrator has to approve it on the Approvals page before it is saved.'
+          : 'Saved. The old credentials for this environment were replaced.',
+      );
       await refresh();
     });
   }
@@ -128,8 +132,12 @@ export function BirSettingsPage() {
 
   function switchTo(environment: BirEnvironment) {
     run(async () => {
-      await post('/api/bir/environment', { environment });
-      setNotice(`Now using: ${ENV_NAMES[environment]}.`);
+      const r = await post<{ pending?: boolean }>('/api/bir/environment', { environment });
+      setNotice(
+        r.pending
+          ? 'Held. A second administrator has to approve the switch on the Approvals page.'
+          : `Now using: ${ENV_NAMES[environment]}.`,
+      );
       await refresh();
       await qc.invalidateQueries({ queryKey: ['bir-status'] });
     });

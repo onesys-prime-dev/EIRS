@@ -183,6 +183,7 @@ export function Layout() {
           {can('tax.view') && <NavItem to="/settings/tax">Tax</NavItem>}
           {can('user.view') && <NavItem to="/settings/users">Users and roles</NavItem>}
           {can('bir.manage') && <NavItem to="/settings/bir">BIR connection</NavItem>}
+          {can('invoice.view') && <NavItem to="/approvals">Approvals</NavItem>}
           {can('apikey.manage') && <NavItem to="/settings/api">API keys</NavItem>}
           {can('webhook.manage') && <NavItem to="/settings/webhooks">Webhooks</NavItem>}
           {can('export.full') && <NavItem to="/settings/export">Data export</NavItem>}

@@ -5,15 +5,8 @@
  */
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
-import {
-  BirClient,
-  BirError,
-  birClientConfig,
-  birUrlFor,
-  checkSigningKeyPem,
-  type BirEnv,
-} from '@eirs/bir-adapter';
-import { loadBirCredential, saveBirCredential, type PrismaClient } from '@eirs/db';
+import { BirClient, BirError, birClientConfig, birUrlFor, type BirEnv } from '@eirs/bir-adapter';
+import { loadBirCredential, type PrismaClient } from '@eirs/db';
 import { AppError } from '@eirs/shared';
 import { AuditService } from '../../common/audit.service.js';
 import { auth, companyId } from '../../common/context.js';
@@ -21,30 +14,11 @@ import { RequirePermission } from '../../common/decorators.js';
 import { TenantDb } from '../../common/tenant-db.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
 import { CONFIG, PRISMA, type AppConfig } from '../../config.js';
+import { ApprovalsService } from '../approvals/approvals.service.js';
 import { IdParam } from '../invoices/invoice.schema.js';
+import { BirSettingsService, CredentialBody, EnvironmentBody } from './bir-settings.service.js';
 
 const Env = z.enum(['fake', 'certification', 'live']);
-const text = (max: number) => z.string().trim().min(1).max(max);
-const isoDate = z.iso.date();
-
-const CredentialBody = z
-  .object({
-    environment: Env,
-    applicationId: text(100),
-    userId: text(100),
-    appKey: text(300),
-    password: text(300),
-    /** PEM, written once; never shown again. */
-    signingPrivateKey: text(8000),
-    /** BIR's public key (PEM). */
-    birPublicKey: text(3000),
-    eisKeyId: text(100),
-    validFrom: isoDate.nullable().optional(),
-    validTo: isoDate.nullable().optional(),
-  })
-  .strict();
-
-const EnvironmentBody = z.object({ environment: Env }).strict();
 const TestBody = z.object({ environment: Env.optional() }).strict();
 const TransmissionQuery = z
   .object({
@@ -60,8 +34,6 @@ const AlertQuery = z.object({ open: z.enum(['true', 'false']).default('true') })
 /** BIR's limit is 3 days. A batch still "processing" after that can be sent again; BIR's duplicate answer then settles it. */
 const ABANDON_AFTER_MS = 72 * 3600_000;
 
-const WAITING = ['pending', 'sending', 'received', 'retrying', 'failed_needs_action'] as const;
-
 @Controller('api')
 export class BirController {
   /** One connection test per company every 10 seconds (the sandbox allows one call per 10). */
@@ -72,6 +44,8 @@ export class BirController {
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(CONFIG) private readonly cfg: AppConfig,
     @Inject(PRISMA) private readonly base: PrismaClient,
+    @Inject(BirSettingsService) private readonly settings: BirSettingsService,
+    @Inject(ApprovalsService) private readonly approvals: ApprovalsService,
   ) {}
 
   /**
@@ -120,117 +94,23 @@ export class BirController {
   @Put('bir/credentials')
   @RequirePermission('bir.manage')
   async saveCredentials(@Body(new ZodPipe(CredentialBody)) b: z.infer<typeof CredentialBody>) {
-    if (b.environment === 'fake' && this.cfg.production) {
-      throw new AppError('VALIDATION_FAILED', 'environment', 'The fake BIR is not allowed here.');
-    }
-    try {
-      checkSigningKeyPem(b.signingPrivateKey);
-      createPublicKeyOrThrow(b.birPublicKey);
-    } catch (e) {
-      throw new AppError(
-        'VALIDATION_FAILED',
-        'signingPrivateKey',
-        e instanceof BirError ? e.message : 'A key could not be read.',
-      );
-    }
-    const db = this.tdb.get();
-    const saved = await db.$transaction(async (tx) => {
-      const r = await saveBirCredential(
-        tx,
-        this.cfg.fieldKeys,
-        companyId(),
-        {
-          environment: b.environment,
-          applicationId: b.applicationId,
-          userId: b.userId,
-          appKey: b.appKey,
-          password: b.password,
-          signingPrivateKey: b.signingPrivateKey,
-          birPublicKey: b.birPublicKey,
-          eisKeyId: b.eisKeyId,
-          validFrom: b.validFrom ? new Date(b.validFrom) : null,
-          validTo: b.validTo ? new Date(b.validTo) : null,
-        },
-        auth().user.id,
-      );
-      // No secret in the audit record: which environment, which version, which key ID.
-      await this.audit.record(tx, {
-        companyId: companyId(),
-        module: 'bir',
-        action: 'bir.credentials_saved',
-        entityType: 'bir_credential',
-        entityId: r.id,
-        after: {
-          environment: b.environment,
-          version: r.version,
-          applicationId: b.applicationId,
-          eisKeyId: b.eisKeyId,
-        },
-      });
-      return r;
-    });
-    return { environment: b.environment, version: saved.version };
+    this.settings.check(b);
+    return this.approvals.guarded(
+      'bir_credentials',
+      `Save ${b.environment} BIR keys (key ID ${b.eisKeyId})`,
+      b,
+      () => this.settings.saveCredentials(b, auth().user.id),
+    );
   }
 
   @Post('bir/environment')
   @RequirePermission('bir.manage')
   @HttpCode(200)
   async switchEnvironment(@Body(new ZodPipe(EnvironmentBody)) b: z.infer<typeof EnvironmentBody>) {
-    const db = this.tdb.get();
-    return db.$transaction(async (tx) => {
-      const company = await tx.company.findUniqueOrThrow({ where: { id: companyId() } });
-      if (company.birEnvironment === b.environment) return { environment: b.environment };
-      if (b.environment === 'fake' && this.cfg.production) {
-        throw new AppError('VALIDATION_FAILED', 'environment', 'The fake BIR is not allowed here.');
-      }
-      if (b.environment === 'live' && company.sandboxOf) {
-        throw new AppError(
-          'VALIDATION_FAILED',
-          'environment',
-          'A sandbox company can never send to live BIR.',
-        );
-      }
-      if (b.environment !== 'fake' && !company.eisCertNumber) {
-        throw new AppError(
-          'VALIDATION_FAILED',
-          'environment',
-          'Enter the EIS certificate number in the company settings first.',
-        );
-      }
-      const cred = await tx.birCredential.count({
-        where: { environment: b.environment, status: 'active' },
-      });
-      if (cred === 0) {
-        throw new AppError(
-          'VALIDATION_FAILED',
-          'environment',
-          `Save the ${b.environment} BIR credentials first.`,
-        );
-      }
-      // Documents made for one environment must not leave for another.
-      const waiting = await tx.eisDocument.count({ where: { status: { in: [...WAITING] } } });
-      if (waiting > 0) {
-        throw new AppError(
-          'CONFLICT',
-          undefined,
-          'Some documents are still waiting for BIR or need action. Finish them before switching.',
-        );
-      }
-      await tx.company.update({
-        where: { id: companyId() },
-        data: { birEnvironment: b.environment, updatedBy: auth().user.id },
-      });
-      await this.audit.record(tx, {
-        companyId: companyId(),
-        module: 'bir',
-        action: 'bir.environment_changed',
-        entityType: 'company',
-        entityId: companyId(),
-        before: { environment: company.birEnvironment },
-        after: { environment: b.environment },
-      });
-      return { environment: b.environment };
-    });
+    const b2 = b;
+    return this.approvals.guarded('bir_environment', `Switch BIR to ${b2.environment}`, b2, () =>
+      this.settings.switchEnvironment(b2, auth().user.id),
+    );
   }
 
   @Post('bir/test-connection')
@@ -474,14 +354,5 @@ export class BirController {
       });
       return { id: p.id };
     });
-  }
-}
-
-import { createPublicKey } from 'node:crypto';
-function createPublicKeyOrThrow(pem: string): void {
-  try {
-    createPublicKey(pem);
-  } catch {
-    throw new BirError('BIR public key could not be read', 'config');
   }
 }

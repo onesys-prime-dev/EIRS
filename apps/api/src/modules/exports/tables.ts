@@ -66,6 +66,7 @@ export const TABLES: readonly TableSpec[] = [
   table('transmission_batches', 'TransmissionBatch'),
   table('transmissions', 'Transmission'),
   table('alerts', 'Alert'),
+  table('pending_changes', 'PendingChange', { omit: ['payload_enc'] }),
   table('document_files', 'DocumentFile', { omit: ['path'] }),
   table('api_clients', 'ApiClient', { omit: ['secret_hash'] }),
   table('webhooks', 'Webhook', { omit: ['secret_enc'] }),
