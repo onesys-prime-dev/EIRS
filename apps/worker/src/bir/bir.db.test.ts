@@ -46,6 +46,11 @@ const control = (path: string, body: object = {}) =>
 
 beforeAll(async () => {
   db = createPrismaClient({ role: 'app', database: process.env.DB_TEST_NAME, connectionLimit: 4 });
+  // Batches left by earlier runs would fill the job's 50-batch page; park them far ahead.
+  await db.transmissionBatch.updateMany({
+    where: { status: 'submitted' },
+    data: { nextInquiryAt: new Date('2100-01-01T00:00:00Z') },
+  });
   ring = KeyRing.fromEnv(randomBytes(32).toString('base64'));
   bir = new FakeBir({
     applications: [

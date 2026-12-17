@@ -51,7 +51,8 @@ Tests: **W** = `apps/worker/src/bir/bir.db.test.ts`, **A** = `packages/bir-adapt
 - **The access of the key in memory.** Keys are decrypted in the worker's memory and kept for the life of the process in the client objects (one per company and credential version). A memory dump of the worker would show them. A separate signing process or hardware module is not built.
 - **No second approval for BIR key changes or environment switching,** only the step-up of one client administrator. A stolen administrator login with the authenticator could replace the keys.
 - **Environment switching is blocked while any document is not registered.** A document that needs action blocks it until someone retries or resolves it; there is no "abandon" action.
-- **A batch BIR keeps "processing" for 72 hours** raises one alert; nothing then resends it. A person must ask BIR.
+- **A batch BIR keeps "processing" for 72 hours** raises one alert. A person can then press "Send again" (`POST /api/transmissions/:id/retry`), which abandons the old batch (result `ABANDONED`) and queues the documents again; BIR's duplicate answer (SYN003) is then treated as already registered. A younger batch is refused with 409. Tested in `apps/api/src/bir.db.test.ts`.
+- **Certificate expiry and backup failures** are raised as alerts by the worker (`cert-check` daily, `backup-check` hourly). A Mode A client sees these server alerts (company empty) in its own alerts list; a Mode B company sees only its own.
 - **Two workers at once** are meant to be safe (row locks, unique keys) but that is not tested; run one worker per installation.
 - **Health constants** (30 minutes waiting, any failed document) are guesses until volumes are known.
 - **The branch is local only.** It must not be pushed until the repository is private, because it holds BIR-specific code.

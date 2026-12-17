@@ -75,6 +75,7 @@ Session cookie + CSRF header on changes. All responses `Cache-Control: no-store`
 | GET | `/api/me` | session | User, memberships, permissions, active company |
 | POST | `/api/me/company` | session | Switch active company (rotates session) |
 | POST | `/api/me/password` | session | Ends other sessions |
+| POST | `/api/me/mfa/change`, `/api/me/mfa/change/confirm` | session (step-up) | Replace your authenticator: start returns a QR and a sealed 10-minute token; the secret changes only when a code from the new app is confirmed. New recovery codes shown once; other sessions ended; emails you |
 | GET, DELETE | `/api/me/sessions[/:id]` | session | |
 
 ### Company set-up

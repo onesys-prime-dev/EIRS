@@ -28,6 +28,10 @@ const PasskeyBody = z
 const PasskeyParam = z.object({ id: z.uuid() }).strict();
 const SessionParam = z.object({ id: z.string().regex(/^[0-9a-f]{64}$/) }).strict();
 
+const MfaChangeBody = z
+  .object({ pending: z.string().min(20).max(2000), code: z.string().regex(/^\d{6}$/) })
+  .strict();
+
 @Controller('api/me')
 export class MeController {
   constructor(
@@ -158,6 +162,20 @@ export class MeController {
   @HttpCode(204)
   async changePassword(@Body(new ZodPipe(PasswordBody)) b: z.infer<typeof PasswordBody>) {
     await this.authService.changePassword(b.currentPassword, b.newPassword);
+  }
+
+  @Post('mfa/change')
+  @SessionOnly()
+  @HttpCode(200)
+  startMfaChange() {
+    return this.authService.startMfaChange();
+  }
+
+  @Post('mfa/change/confirm')
+  @SessionOnly()
+  @HttpCode(200)
+  confirmMfaChange(@Body(new ZodPipe(MfaChangeBody)) b: z.infer<typeof MfaChangeBody>) {
+    return this.authService.confirmMfaChange(b.pending, b.code);
   }
 
   @Get('sessions')

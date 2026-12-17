@@ -21,7 +21,7 @@ Not covered by these commands: server snapshots (weekly, at the hosting provider
 3. **MySQL.** Binary logging on (the default in 8.4), `binlog_format=ROW`, and `binlog_expire_logs_seconds` at least 7 days so a stopped backup job can catch up.
 4. **Storage** (`BACKUP_DIR`). A place off the server that accepts new files and refuses deletes, with object lock for at least 30 days, in the Philippines for hosted clients.
 5. **Schedule.** `full` and `files` daily, `binlog` every 5 minutes (cron or the backup container).
-6. **Watch.** Set `BACKUP_CHECK=on` for the worker. Each hour it raises `backup_problem` if a backup is late or failed. The same reports are in the `backup_runs` table.
+6. **Watch.** Set `BACKUP_CHECK=on` for the worker. Each hour it raises a `backup_problem` alert (and log error) if a backup is late or failed; the alert shows in the alerts list and clears itself once backups are healthy. The same reports are in the `backup_runs` table.
 
 **In a Mode A installation** (Docker, [deploy/mode-a](../deploy/mode-a/README.md)) the installer does the set-up: the database user, the schedule (the `backup` container runs `schedule`), `BACKUP_CHECK=on` and the officers' public keys from `--backup-recipient`. Run the commands below as `/opt/eirs/ctl.sh run --rm backup <command>`. A restore also needs the administrator's settings (`DB_ADMIN_*`, in `env/tools.env`) and the officer's key file inside the container, so do the first restores on a spare server and write down exactly what worked. **This has not been run in containers yet.**
 

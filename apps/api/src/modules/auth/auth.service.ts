@@ -189,6 +189,86 @@ export class AuthService {
     return { ...s, recoveryCodes: codes };
   }
 
+  /**
+   * Changing the authenticator on one's own (lost or replaced phone, with the old one still
+   * working). Needs a fresh password and code (step-up). The new secret is not active until a code
+   * from it is confirmed; until then nothing changes. The pending secret travels as an encrypted
+   * token that only this server can open, valid for ten minutes, so no table is needed.
+   */
+  async startMfaChange(): Promise<{ otpauthUri: string; secret: string; pending: string }> {
+    const a = auth();
+    this.requireFreshStepUp(a.stepUpAt);
+    const user = await this.db.user.findUniqueOrThrow({ where: { id: a.user.id } });
+    if (!user.mfaEnabledAt) throw new AppError('CONFLICT', undefined, 'Set up two-step first.');
+    const secret = newTotpSecret();
+    const expires = Date.now() + 10 * 60_000;
+    const pending = sealSecret(this.cfg.fieldKeys, `${user.id}:mfa-change`, `${expires}.${secret}`);
+    return {
+      otpauthUri: totpUri(secret, user.email),
+      secret,
+      pending: pending.toString('base64url'),
+    };
+  }
+
+  /** Confirms the new authenticator with a code from it; new recovery codes, other sessions ended. */
+  async confirmMfaChange(pending: string, code: string): Promise<{ recoveryCodes: string[] }> {
+    const a = auth();
+    this.requireFreshStepUp(a.stepUpAt);
+    const user = await this.db.user.findUniqueOrThrow({ where: { id: a.user.id } });
+    let secret: string;
+    try {
+      const [expires, ...rest] = openSecret(
+        this.cfg.fieldKeys,
+        `${user.id}:mfa-change`,
+        Buffer.from(pending, 'base64url'),
+      ).split('.');
+      if (Number(expires) < Date.now()) throw new Error('expired');
+      secret = rest.join('.');
+    } catch {
+      throw new AppError('CONFLICT', undefined, 'This set-up has expired. Start again.');
+    }
+    const step = await checkTotp(secret, code, null);
+    if (step === null) {
+      await this.auditPlatform('auth.mfa_change_failed', user.id, null);
+      throw new AppError('AUTH_MFA_INVALID', 'code');
+    }
+    const codes = newRecoveryCodes();
+    await this.db.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: user.id },
+        data: { mfaSecret: sealSecret(this.cfg.fieldKeys, user.id, secret), mfaLastStep: step },
+      });
+      await tx.mfaRecoveryCode.deleteMany({ where: { userId: user.id } });
+      await tx.mfaRecoveryCode.createMany({
+        data: codes.map((c) => ({
+          id: uuidv7(),
+          userId: user.id,
+          codeHash: recoveryCodeHash(this.cfg.pepper, c),
+        })),
+      });
+      await this.audit.record(tx, {
+        companyId: null,
+        module: 'auth',
+        action: 'auth.mfa_changed',
+        entityType: 'user',
+        entityId: user.id,
+      });
+    });
+    await this.sessions.revokeAllForUser(user.id, a.sessionHash);
+    await this.mail.send(
+      user.email,
+      'EIRS: your authenticator was changed',
+      'The authenticator app on your EIRS account was changed, new recovery codes were made and your other sessions were ended. If this was not you, tell your administrator at once.',
+    );
+    return { recoveryCodes: codes };
+  }
+
+  private requireFreshStepUp(at: Date | null): void {
+    if (!at || Date.now() - at.getTime() > this.cfg.stepUpMs) {
+      throw new AppError('AUTH_STEP_UP_REQUIRED');
+    }
+  }
+
   /** Second step at login: a TOTP code or a recovery code. */
   async verifyMfa(input: { code?: string; recoveryCode?: string }): Promise<IssuedSession> {
     const a = auth();

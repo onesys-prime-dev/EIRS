@@ -41,7 +41,7 @@ export async function runCertCheck(
 ): Promise<CertResult[]> {
   const results: CertResult[] = [];
   for (const f of files) {
-    let validTo: Date | null = null;
+    let validTo: Date | null;
     try {
       // eslint-disable-next-line security/detect-non-literal-fs-filename -- path from the operator's settings
       validTo = new Date(new X509Certificate(await readFile(f.path)).validTo);

@@ -1,3 +1,4 @@
+import QRCode from 'qrcode';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -11,6 +12,7 @@ import {
   Field,
   Notice,
   PageTitle,
+  ShownOnce,
   formatDateTime,
   useStepUp,
 } from '../components/ui';
@@ -36,6 +38,98 @@ interface PasskeyRow {
 }
 
 /** Passkeys as a second way to do the second step. The authenticator app stays. */
+/** Replace the authenticator app. The old one keeps working until a code from the new one is confirmed. */
+function ChangeAuthenticator() {
+  const { withStepUp, stepUpDialog } = useStepUp();
+  const [setup, setSetup] = useState<{ qr: string; secret: string; pending: string } | null>(null);
+  const [code, setCode] = useState('');
+  const [codes, setCodes] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [done, setDone] = useState(false);
+
+  function start() {
+    setError(null);
+    setDone(false);
+    withStepUp(async () => {
+      const r = await post<{ otpauthUri: string; secret: string; pending: string }>(
+        '/api/me/mfa/change',
+      );
+      setSetup({
+        qr: await QRCode.toDataURL(r.otpauthUri, { margin: 1, width: 200 }),
+        secret: r.secret,
+        pending: r.pending,
+      });
+    }).catch(setError);
+  }
+
+  function confirm() {
+    setError(null);
+    withStepUp(async () => {
+      const r = await post<{ recoveryCodes: string[] }>('/api/me/mfa/change/confirm', {
+        pending: setup!.pending,
+        code: code.trim(),
+      });
+      setCodes(r.recoveryCodes.join('  '));
+      setSetup(null);
+      setCode('');
+      setDone(true);
+    }).catch(setError);
+  }
+
+  return (
+    <Card>
+      <h2 className="mb-3 font-semibold">Authenticator app</h2>
+      <ErrorBox error={error} />
+      {done && <Notice>Your authenticator was changed. Your other sessions were ended.</Notice>}
+      {!setup ? (
+        <div className="flex flex-col gap-2 text-sm">
+          <p>
+            Changing your phone? Set up the new authenticator here while the old one still works. If
+            you have lost the old one, ask your administrator to reset it.
+          </p>
+          <div>
+            <Button variant="secondary" onClick={start}>
+              Change authenticator
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3 text-sm">
+          <p>Scan this with the new authenticator app, then enter the 6-digit code it shows.</p>
+          <img
+            src={setup.qr}
+            alt="QR code for the new authenticator app"
+            width={200}
+            height={200}
+          />
+          <details>
+            <summary className="cursor-pointer text-blue-700">Cannot scan? Enter this key</summary>
+            <code className="break-all">{setup.secret}</code>
+          </details>
+          <Field
+            label="Code from the new app"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={6}
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+          />
+          <div className="flex gap-2">
+            <Button onClick={confirm} disabled={code.trim().length !== 6}>
+              Confirm change
+            </Button>
+            <Button variant="secondary" onClick={() => setSetup(null)}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
+      <ShownOnce value={codes} onClose={() => setCodes(null)} />
+      {stepUpDialog}
+    </Card>
+  );
+}
+
 function Passkeys() {
   const qc = useQueryClient();
   const list = useQuery({
@@ -204,6 +298,8 @@ export function MePage() {
             </Button>
           </form>
         </Card>
+
+        <ChangeAuthenticator />
 
         <Passkeys />
 
