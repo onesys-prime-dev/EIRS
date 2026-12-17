@@ -20,6 +20,7 @@
 | [threat-models/step-2.md](threat-models/step-2.md) to [step-5.md](threat-models/step-5.md), [step-7.md](threat-models/step-7.md), [step-8.md](threat-models/step-8.md) | Threat model for each later step's new features |
 | [decisions/](decisions/README.md) | Decision records D-01 to D-15 |
 | [dependencies.md](dependencies.md) | Approved packages (Annex A item 15.3) and recorded exceptions |
+| [fake-bir-assumptions.md](fake-bir-assumptions.md) | What the fake BIR server assumes about BIR's EIS API, to check against BIR's files (S0.10) |
 | [research/compliance-verification-2026-12-16.md](research/compliance-verification-2026-12-16.md) | Research findings behind the plan: BIR EIS files, RMC 110-2026, RMC 98-2026, EO 119, discounts, NPC, versions |
 
 The company-level plans (EIRS Full Plan, System Proposal, EIRS Checklist.xlsx, Annex A files) and the Technical and Functional Specifications are kept outside this repository. When a design here changes a value in the specifications, update the specifications too: Annex A item 14 must describe the real system.

@@ -11,6 +11,7 @@
     { "path": "apps/worker" },
     { "path": "apps/license-server" },
     { "path": "apps/backup" },
-    { "path": "apps/web" }
+    { "path": "apps/web" },
+    { "path": "apps/fake-bir" }
   ]
 }
