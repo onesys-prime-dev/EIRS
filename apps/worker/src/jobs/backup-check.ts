@@ -4,6 +4,7 @@
  * a full dump and a documents copy at least once a day.
  */
 import type { BackupKind, PrismaClient } from '@eirs/db';
+import { raiseAlert } from '../bir/alerts.js';
 
 const MINUTE = 60_000;
 export const BACKUP_LIMITS = {
@@ -37,4 +38,22 @@ export async function runBackupCheck(db: PrismaClient, now = new Date()): Promis
     }
   }
   return problems;
+}
+
+/** One alert per kind and last good time, so a backup that stays late is one alert, not one an hour. */
+export async function raiseBackupAlerts(
+  db: PrismaClient,
+  problems: BackupProblem[],
+  now = new Date(),
+): Promise<void> {
+  for (const p of problems) {
+    await raiseAlert(db, {
+      companyId: null,
+      type: 'backup_problem',
+      severity: 'SEV2',
+      message: `Backup problem (${p.kind}): ${p.reason === 'never' ? 'none has ever succeeded' : p.reason === 'late' ? 'the last good one is too old' : 'the last run failed'}.`,
+      dedupeKey: `backup_problem:${p.kind}:${p.reason}:${p.lastOkAt?.toISOString() ?? 'never'}`,
+      now,
+    });
+  }
 }

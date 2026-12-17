@@ -16,6 +16,14 @@ export interface NewAlert {
 
 /** Returns true when this call created the alert. Messages carry no secrets and no personal data. */
 export async function raiseAlert(db: Pick<PrismaClient, 'alert'>, a: NewAlert): Promise<boolean> {
+  // MySQL treats NULLs as different in a unique key, so alerts of no company are checked by hand.
+  if (a.companyId === null) {
+    const found = await db.alert.findFirst({
+      where: { companyId: null, dedupeKey: a.dedupeKey.slice(0, 150) },
+      select: { id: true },
+    });
+    if (found) return false;
+  }
   const r = await db.alert.createMany({
     data: [
       {

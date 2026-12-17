@@ -43,6 +43,11 @@ const scheduler = new Scheduler(
       run: () => runJob('webhook-deliver', db, cfg),
     },
     {
+      name: 'cert-check',
+      next: (n) => nextDailyPht(3, 0, n),
+      run: () => runJob('cert-check', db, cfg),
+    },
+    {
       name: 'bir-send',
       next: (n) => new Date(n.getTime() + 10_000),
       run: () => runJob('bir-send', db, cfg),

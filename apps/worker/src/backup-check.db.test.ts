@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createPrismaClient, loadEnv, type PrismaClient } from '@eirs/db';
 import { uuidv7 } from '@eirs/shared';
-import { runBackupCheck } from './jobs/backup-check.js';
+import { raiseBackupAlerts, runBackupCheck } from './jobs/backup-check.js';
 
 loadEnv();
 const now = new Date('2199-01-02T00:00:00Z');
@@ -51,5 +51,21 @@ describe('backup-check', () => {
       { kind: 'binlog', reason: 'late', lastOkAt: ago(14) },
       { kind: 'full', reason: 'failed', lastOkAt: ago(25 * 60) },
     ]);
+  });
+
+  it('raises one alert per problem and last good time, not one an hour', async () => {
+    const last = new Date(Date.now() - 3 * 3600_000);
+    const problems = [{ kind: 'binlog' as const, reason: 'late' as const, lastOkAt: last }];
+    await raiseBackupAlerts(app, problems);
+    await raiseBackupAlerts(app, problems);
+    const rows = await app.alert.findMany({
+      where: {
+        companyId: null,
+        type: 'backup_problem',
+        dedupeKey: { contains: last.toISOString() },
+      },
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.severity).toBe('SEV2');
   });
 });

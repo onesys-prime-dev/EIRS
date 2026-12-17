@@ -339,6 +339,96 @@ describe('the light and the list', () => {
   });
 });
 
+describe('a document BIR holds for over 3 days', () => {
+  async function received(ageHours: number): Promise<string> {
+    const id = await eisDoc(A.id, 'received');
+    const batchId = uuidv7();
+    await prisma.transmissionBatch.create({
+      data: {
+        id: batchId,
+        companyId: A.id,
+        environment: 'fake',
+        submitId: `S${randomBytes(8).toString('hex')}`,
+        docCount: 1,
+        requestSha256: randomBytes(32),
+        submittedAt: new Date(Date.now() - ageHours * 3600_000),
+        nextInquiryAt: new Date(),
+      },
+    });
+    await prisma.transmission.create({
+      data: {
+        id: uuidv7(),
+        companyId: A.id,
+        eisDocumentId: id,
+        batchId,
+        attemptNo: 1,
+        payloadSha256: randomBytes(32),
+        sentAt: new Date(),
+      },
+    });
+    return id;
+  }
+
+  it('cannot be sent again before 72 hours', async () => {
+    const id = await received(10);
+    expect(errorCode(await admin.req('POST', `/api/transmissions/${id}/retry`))).toBe('CONFLICT');
+    expect((await prisma.eisDocument.findUniqueOrThrow({ where: { id } })).status).toBe('received');
+  });
+
+  it('can be sent again after 72 hours, with its batch given up and the try recorded', async () => {
+    const id = await received(80);
+    const r = await admin.req('POST', `/api/transmissions/${id}/retry`);
+    expect(r.status).toBe(200);
+    expect((await prisma.eisDocument.findUniqueOrThrow({ where: { id } })).status).toBe('retrying');
+    const t = await prisma.transmission.findFirstOrThrow({ where: { eisDocumentId: id } });
+    expect([t.status, t.resultCode]).toEqual(['unknown', 'ABANDONED']);
+    const b = await prisma.transmissionBatch.findFirstOrThrow({ where: { id: t.batchId! } });
+    expect(b.status).toBe('failed');
+  });
+});
+
+describe('server alerts', () => {
+  it("are shown to a client at its own site, never in the subscription service, and never another company's", async () => {
+    const id = uuidv7();
+    await prisma.alert.create({
+      data: {
+        id,
+        companyId: null,
+        type: 'backup_problem',
+        severity: 'SEV2',
+        message: 'Made-up server alert',
+        dedupeKey: `srv:${id}`,
+        createdAt: new Date(),
+      },
+    });
+    const mine = uuidv7();
+    await prisma.alert.create({
+      data: {
+        id: mine,
+        companyId: B.id,
+        type: 'queue_age',
+        severity: 'SEV3',
+        message: 'Other company',
+        dedupeKey: `oth:${mine}`,
+        createdAt: new Date(),
+      },
+    });
+    const ids = async () =>
+      ((await admin.req('GET', '/api/alerts')).body as unknown as { id: string }[]).map(
+        (a) => a.id,
+      );
+    expect(await ids()).toContain(id);
+    expect(await ids()).not.toContain(mine);
+    expect((await admin.req('POST', `/api/alerts/${id}/acknowledge`)).status).toBe(200);
+    cfg.mode = 'B';
+    try {
+      expect(await ids()).not.toContain(id);
+    } finally {
+      cfg.mode = 'A';
+    }
+  });
+});
+
 /** A waiting or finished e-document with no invoice behind it (the list only needs the row). */
 async function eisDoc(companyId: string, status: string): Promise<string> {
   const id = uuidv7();

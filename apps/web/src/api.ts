@@ -656,6 +656,7 @@ export interface TransmissionItem {
   nextAttemptAt: string | null;
   createdAt: string;
   registeredAt: string | null;
+  receivedAt: string | null;
   lastResultCode: string | null;
   lastResultMessage: string | null;
 }

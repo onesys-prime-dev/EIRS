@@ -68,6 +68,7 @@ beforeAll(async () => {
     anchorKey: { id: `test-${uuidv7()}`, privateKey, publicKey },
     license: null,
     version: '0.1.0',
+    certFiles: [],
     bir: { urls: {}, ntpServer: '', production: false },
   };
 });

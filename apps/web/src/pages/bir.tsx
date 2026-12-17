@@ -439,19 +439,23 @@ export function TransmissionsPage() {
                       {t.lastResultCode ? `${t.lastResultCode}: ${t.lastResultMessage ?? ''}` : '—'}
                     </td>
                     <td className="px-2 py-1">
-                      {t.status === 'failed_needs_action' && can('transmission.retry') && (
-                        <Button
-                          variant="secondary"
-                          onClick={() =>
-                            void act(`/api/transmissions/${t.id}/retry`, [
-                              'transmissions',
-                              'bir-status',
-                            ])
-                          }
-                        >
-                          Send again
-                        </Button>
-                      )}
+                      {(t.status === 'failed_needs_action' ||
+                        (t.status === 'received' &&
+                          t.receivedAt !== null &&
+                          Date.now() - new Date(t.receivedAt).getTime() > 72 * 3600_000)) &&
+                        can('transmission.retry') && (
+                          <Button
+                            variant="secondary"
+                            onClick={() =>
+                              void act(`/api/transmissions/${t.id}/retry`, [
+                                'transmissions',
+                                'bir-status',
+                              ])
+                            }
+                          >
+                            Send again
+                          </Button>
+                        )}
                     </td>
                   </tr>
                 ))}

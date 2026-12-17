@@ -242,6 +242,7 @@ AUDIT_ANCHOR_KEY_FILE=/run/eirs/audit-anchor.pem
 AUDIT_ANCHOR_KEY_ID=anchor-1
 AUDIT_ANCHOR_DIR=/data/anchors
 BACKUP_CHECK=on
+CERT_CHECK_FILES=database authority=/run/eirs/db-ca.pem,database=/run/eirs/db-cert.pem,web=/run/eirs/web-cert.pem
 EOF
   cat > "$DIR/env/backup.env" <<EOF
 DB_BACKUP_USER=eirs_backup

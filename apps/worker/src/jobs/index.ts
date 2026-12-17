@@ -7,7 +7,9 @@ import type { WorkerConfig } from '../config.js';
 import { logger } from '../logger.js';
 import { runAuditAnchor } from './audit-anchor.js';
 import { runAuditVerify, type ChainProblem } from './audit-verify.js';
-import { runBackupCheck } from './backup-check.js';
+import { resolveAlerts } from '../bir/alerts.js';
+import { raiseBackupAlerts, runBackupCheck } from './backup-check.js';
+import { runCertCheck } from './cert-check.js';
 import { runCleanup } from './cleanup.js';
 import { runFieldKeyRotate } from './field-key-rotate.js';
 import { runLicenseCheck } from './license-check.js';
@@ -21,6 +23,7 @@ export type JobName =
   | 'field-key-rotate'
   | 'license-check'
   | 'backup-check'
+  | 'cert-check'
   | 'bir-send'
   | 'bir-result'
   | 'bir-health'
@@ -87,10 +90,23 @@ export async function runJob(name: JobName, db: PrismaClient, cfg: WorkerConfig)
     case 'backup-check': {
       if (!cfg.backupCheck) return;
       const problems = await runBackupCheck(db);
-      if (problems.length === 0) return;
+      if (problems.length === 0) {
+        await resolveAlerts(db, null, 'backup_problem', new Date());
+        return;
+      }
       // The on-call person is alerted from this log event (security-baseline §7).
       logger.error({ job: name, event: 'backup_problem', problems }, 'backups need attention');
+      await raiseBackupAlerts(db, problems);
       throw new Error(`${problems.length} backup(s) late or failed`);
+    }
+    case 'cert-check': {
+      if (cfg.certFiles.length === 0) return;
+      const r = await runCertCheck(db, cfg.certFiles);
+      logger.info(
+        { job: name, certificates: r.map((x) => [x.name, x.state, x.daysLeft]) },
+        'job done',
+      );
+      return;
     }
     case 'bir-send': {
       const r = await runSend(birContext(db, cfg));

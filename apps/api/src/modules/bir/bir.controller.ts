@@ -13,14 +13,14 @@ import {
   checkSigningKeyPem,
   type BirEnv,
 } from '@eirs/bir-adapter';
-import { loadBirCredential, saveBirCredential } from '@eirs/db';
+import { loadBirCredential, saveBirCredential, type PrismaClient } from '@eirs/db';
 import { AppError } from '@eirs/shared';
 import { AuditService } from '../../common/audit.service.js';
 import { auth, companyId } from '../../common/context.js';
 import { RequirePermission } from '../../common/decorators.js';
 import { TenantDb } from '../../common/tenant-db.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
-import { CONFIG, type AppConfig } from '../../config.js';
+import { CONFIG, PRISMA, type AppConfig } from '../../config.js';
 import { IdParam } from '../invoices/invoice.schema.js';
 
 const Env = z.enum(['fake', 'certification', 'live']);
@@ -57,6 +57,9 @@ const TransmissionQuery = z
 const AlertQuery = z.object({ open: z.enum(['true', 'false']).default('true') }).strict();
 
 /** The rule "every document of a company is in one environment" means switching needs a clean queue. */
+/** BIR's limit is 3 days. A batch still "processing" after that can be sent again; BIR's duplicate answer then settles it. */
+const ABANDON_AFTER_MS = 72 * 3600_000;
+
 const WAITING = ['pending', 'sending', 'received', 'retrying', 'failed_needs_action'] as const;
 
 @Controller('api')
@@ -68,7 +71,18 @@ export class BirController {
     @Inject(TenantDb) private readonly tdb: TenantDb,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(CONFIG) private readonly cfg: AppConfig,
+    @Inject(PRISMA) private readonly base: PrismaClient,
   ) {}
+
+  /**
+   * Alerts the client may see: its own, and on a server installed at the client's site also the
+   * server's own (backups, certificates), which belong to no company. Never another company's.
+   */
+  private alertScope() {
+    return {
+      OR: [{ companyId: companyId() }, ...(this.cfg.mode === 'A' ? [{ companyId: null }] : [])],
+    };
+  }
 
   // ---- settings -------------------------------------------------------------------------------
 
@@ -276,7 +290,9 @@ export class BirController {
         orderBy: { createdAt: 'asc' },
         select: { createdAt: true },
       }),
-      db.alert.count({ where: { resolvedAt: null, acknowledgedAt: null } }),
+      this.base.alert.count({
+        where: { resolvedAt: null, acknowledgedAt: null, ...this.alertScope() },
+      }),
     ]);
     // The light is "fresh" for three minutes: a stopped worker must not leave it green.
     const fresh = row && Date.now() - row.updatedAt.getTime() < 3 * 60_000;
@@ -331,6 +347,7 @@ export class BirController {
           nextAttemptAt: r.nextAttemptAt,
           createdAt: r.createdAt,
           registeredAt: r.registeredAt,
+          receivedAt: r.receivedAt,
           lastResultCode: t?.resultCode ?? null,
           lastResultMessage: t?.resultMessage ?? null,
         };
@@ -347,11 +364,49 @@ export class BirController {
     return this.tdb.get().$transaction(async (tx) => {
       const e = await tx.eisDocument.findUnique({ where: { id: p.id } });
       if (!e) throw new AppError('NOT_FOUND');
-      if (e.status !== 'failed_needs_action') {
+      if (e.status === 'received') {
+        // A document BIR received but never registered: after 72 hours its batch is given up and
+        // the document goes back in the queue with the same unique ID. If BIR did register it, its
+        // duplicate answer (SYN003) is handled by the result job. Refused before 72 hours.
+        const eisId = e.id;
+        const open = await tx.transmission.findMany({
+          where: { eisDocumentId: eisId, status: 'sent' },
+        });
+        const batches = await tx.transmissionBatch.findMany({
+          where: { id: { in: open.map((t) => t.batchId).filter((b): b is string => b !== null) } },
+        });
+        const limit = Date.now() - ABANDON_AFTER_MS;
+        if (open.length === 0 || batches.some((b) => b.submittedAt.getTime() > limit)) {
+          throw new AppError(
+            'CONFLICT',
+            undefined,
+            'BIR has had this less than 3 days. Wait, or ask BIR.',
+          );
+        }
+        const now = new Date();
+        await tx.transmission.updateMany({
+          where: { id: { in: open.map((t) => t.id) } },
+          data: {
+            status: 'unknown',
+            resultCode: 'ABANDONED',
+            resultMessage: 'Sent again by a person after 72 hours',
+            resultAt: now,
+          },
+        });
+        for (const b of batches) {
+          const left = await tx.transmission.count({ where: { batchId: b.id, status: 'sent' } });
+          if (left === 0) {
+            await tx.transmissionBatch.update({
+              where: { id: b.id },
+              data: { status: 'failed', responseCode: 'ABANDONED', nextInquiryAt: null },
+            });
+          }
+        }
+      } else if (e.status !== 'failed_needs_action') {
         throw new AppError(
           'CONFLICT',
           undefined,
-          'Only a document that needs action can be retried.',
+          'Only a document that needs action, or that BIR has held for over 3 days, can be sent again.',
         );
       }
       const cancelled =
@@ -381,8 +436,8 @@ export class BirController {
   @Get('alerts')
   @RequirePermission('transmission.view')
   async alerts(@Query(new ZodPipe(AlertQuery)) q: z.infer<typeof AlertQuery>) {
-    const rows = await this.tdb.get().alert.findMany({
-      where: q.open === 'true' ? { resolvedAt: null } : {},
+    const rows = await this.base.alert.findMany({
+      where: { ...this.alertScope(), ...(q.open === 'true' ? { resolvedAt: null } : {}) },
       orderBy: [{ createdAt: 'desc' }],
       take: 200,
     });
@@ -401,8 +456,8 @@ export class BirController {
   @RequirePermission('alert.acknowledge')
   @HttpCode(200)
   acknowledge(@Param(new ZodPipe(IdParam)) p: z.infer<typeof IdParam>) {
-    return this.tdb.get().$transaction(async (tx) => {
-      const a = await tx.alert.findUnique({ where: { id: p.id } });
+    return this.base.$transaction(async (tx) => {
+      const a = await tx.alert.findFirst({ where: { id: p.id, ...this.alertScope() } });
       if (!a) throw new AppError('NOT_FOUND');
       if (a.acknowledgedAt) return { id: p.id };
       await tx.alert.update({
