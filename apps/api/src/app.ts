@@ -19,8 +19,8 @@ export async function createApp(deps: {
     bodyParser: false,
     logger: deps.config.production ? ['error', 'warn'] : ['error', 'warn', 'log'],
   });
-  // Only Nginx on this machine may set X-Forwarded-For (system-design §3.1).
-  app.set('trust proxy', 'loopback');
+  // Only our own Nginx may set X-Forwarded-For (system-design §3.1).
+  app.set('trust proxy', deps.config.trustProxy);
   app.disable('x-powered-by');
   app.use(contextMiddleware);
   // SEC-WEB-1: the API returns JSON only, so the strictest policy applies.

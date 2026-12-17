@@ -20,6 +20,7 @@ export function createMailer(cfg: AppConfig): Mailer {
     port: cfg.smtp.port,
     secure: false,
     requireTLS: cfg.smtp.requireTls,
+    auth: cfg.smtp.auth,
   });
   return {
     async send(to, subject, text, attachments) {

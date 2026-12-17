@@ -10,5 +10,8 @@
   },
   "dependencies": {
     "@eirs/crypto": "workspace:*"
-  }
+  },
+  "files": [
+    "dist"
+  ]
 }

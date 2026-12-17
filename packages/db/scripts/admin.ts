@@ -23,8 +23,10 @@ function ident(name: string): string {
 const host = process.env.DB_USER_HOST ?? 'localhost';
 const appUser = requireEnv('DB_USER');
 const migratorUser = requireEnv('DB_MIGRATOR_USER');
-const schemas = [requireEnv('DB_NAME'), requireEnv('DB_TEST_NAME')];
-const shadow = process.env.DB_SHADOW_NAME ?? 'eirs_shadow';
+// A server has one schema; a developer PC also has a test one and Prisma's shadow.
+const production = process.env.NODE_ENV === 'production';
+const schemas = [requireEnv('DB_NAME'), ...(production ? [] : [requireEnv('DB_TEST_NAME')])];
+const shadow = production ? [] : [process.env.DB_SHADOW_NAME ?? 'eirs_shadow'];
 /** Set where backups run; its rights are fixed below (data-model §11). */
 const backupUser = process.env.DB_BACKUP_USER || null;
 const account = (u: string) => `${ident(u)}@'${host.replace(/'/g, '')}'`;
@@ -37,7 +39,7 @@ async function connect() {
 async function setup(): Promise<void> {
   const conn = await connect();
   try {
-    for (const db of [...schemas, shadow]) {
+    for (const db of [...schemas, ...shadow]) {
       await conn.query(
         `CREATE DATABASE IF NOT EXISTS ${ident(db)} CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci`,
       );
@@ -55,7 +57,7 @@ async function setup(): Promise<void> {
     }
     // The migrator owns the schema (DDL, triggers) but cannot grant (data-model §11).
     await conn.query(`REVOKE ALL PRIVILEGES, GRANT OPTION FROM ${account(migratorUser)}`);
-    for (const db of [...schemas, shadow]) {
+    for (const db of [...schemas, ...shadow]) {
       await conn.query(`GRANT ALL PRIVILEGES ON ${ident(db)}.* TO ${account(migratorUser)}`);
     }
     // Triggers (SEC-DB-3) are created by the migrator, which has no SUPER. With row-based binary
@@ -66,7 +68,7 @@ async function setup(): Promise<void> {
     await conn.query('SET PERSIST log_bin_trust_function_creators = ON');
     // Finding F2: the app user must not keep ALL PRIVILEGES from the old README.
     await conn.query(`REVOKE ALL PRIVILEGES, GRANT OPTION FROM ${account(appUser)}`);
-    console.log(`Schemas ready: ${[...schemas, shadow].join(', ')}`);
+    console.log(`Schemas ready: ${[...schemas, ...shadow].join(', ')}`);
     console.log(`Users ready: ${migratorUser} (schema owner), ${appUser} (no rights until grants)`);
   } finally {
     await conn.end();

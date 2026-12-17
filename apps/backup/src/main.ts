@@ -2,7 +2,8 @@
  * Commands (see docs/backup-and-restore.md):
  *
  *   keygen                                   make an officer's key pair (on an offline computer)
- *   full | binlog | files                    one backup; cron or the backup container runs them
+ *   full | binlog | files                    one backup, for cron
+ *   schedule                                 keep running: what the backup container does
  *   restore <schema> <identity file> [--until <ISO time>] [--documents <folder>]
  *
  * Settings: BACKUP_DIR, BACKUP_RECIPIENT_FILE, DB_BACKUP_USER, DB_BACKUP_PASSWORD, DB_NAME,
@@ -13,7 +14,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { generateIdentity, identityToRecipient } from 'age-encryption';
 import { dbTarget, loadEnv, repoRoot, requireEnv } from '@eirs/db';
-import { binlogBackup, filesBackup, fullBackup, type BackupConfig } from './backup.js';
+import { binlogBackup, filesBackup, fullBackup, tick, type BackupConfig } from './backup.js';
 import { restore } from './restore.js';
 
 loadEnv();
@@ -66,6 +67,18 @@ async function run([command, ...args]: string[]): Promise<void> {
       console.log(JSON.stringify({ kind: command, ok: true, size: r.size, at: r.location }));
       return;
     }
+    case 'schedule': {
+      const cfg = await config();
+      for (;;) {
+        // A failed turn is recorded in backup_runs and tried again at the next one.
+        try {
+          console.log(JSON.stringify({ ran: await tick(cfg), at: new Date().toISOString() }));
+        } catch (e) {
+          console.error(JSON.stringify({ event: 'backup_failed', err: String(e) }));
+        }
+        await new Promise((r) => setTimeout(r, 300_000 - (Date.now() % 300_000)));
+      }
+    }
     case 'restore': {
       const [schema, identityFile] = args;
       if (!schema || !identityFile) {
@@ -92,7 +105,7 @@ async function run([command, ...args]: string[]): Promise<void> {
       return;
     }
     default:
-      throw new Error('Commands: keygen, full, binlog, files, restore');
+      throw new Error('Commands: keygen, full, binlog, files, schedule, restore');
   }
 }
 

@@ -15,5 +15,8 @@
     "@eirs/db": "workspace:*",
     "@eirs/shared": "workspace:*",
     "pino": "10.4.0"
-  }
+  },
+  "files": [
+    "dist"
+  ]
 }

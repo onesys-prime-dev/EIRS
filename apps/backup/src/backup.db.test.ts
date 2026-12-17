@@ -5,13 +5,13 @@
 /* eslint-disable security/detect-non-literal-fs-filename -- this test's temporary folders */
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { generateIdentity, identityToRecipient } from 'age-encryption';
 import mariadb, { type Connection } from 'mariadb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { appendAudit, createPrismaClient, dbTarget, driverOptions, loadEnv } from '@eirs/db';
 import { uuidv7 } from '@eirs/shared';
-import { binlogBackup, filesBackup, fullBackup, root, type BackupConfig } from './backup.js';
+import { binlogBackup, filesBackup, fullBackup, root, tick, type BackupConfig } from './backup.js';
 import { restore, type RestoreOptions } from './restore.js';
 import { manifests } from './store.js';
 
@@ -116,6 +116,14 @@ describe('backup and restore', () => {
     expect((await filesBackup(cfg)).copied).toBe(0);
   }, 120_000);
 
+  it('on its schedule copies the change logs, and takes a new dump after a day', async () => {
+    expect(await tick(cfg)).toEqual(['binlog']);
+    const spare = { ...cfg, dir: join(dir, 'scheduled') };
+    expect(await tick(spare)).toEqual(['full', 'files', 'binlog']);
+    const tomorrow = new Date(Date.now() + 86_400_000);
+    expect(await tick(spare, tomorrow)).toEqual(['full', 'files', 'binlog']);
+  }, 180_000);
+
   it('stores nothing readable', async () => {
     const bytes = await readFile(await fullFile());
     expect(bytes.subarray(0, 21).toString()).toBe('age-encryption.org/v1');
@@ -124,12 +132,13 @@ describe('backup and restore', () => {
 
   it('records each run where the app can read it but not write it', async () => {
     const all = await db.backupRun.findMany({ orderBy: { startedAt: 'asc' } });
-    const runs = all.filter((r) => r.location?.startsWith(cfg.dir));
+    const runs = all.filter((r) => r.location?.startsWith(cfg.dir + sep));
     expect(runs.map((r) => `${r.kind}:${r.status}`)).toEqual([
       'full:ok',
       'binlog:ok',
       'files:ok',
       'files:ok',
+      'binlog:ok',
     ]);
     await expect(
       db.backupRun.create({

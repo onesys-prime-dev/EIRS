@@ -152,6 +152,25 @@ export function fullBackup(cfg: BackupConfig) {
   );
 }
 
+const DAY_MS = 86_400_000;
+
+/**
+ * One turn of the scheduler, run every 5 minutes: a full dump and the documents when the last
+ * dump is a day old (or there is none), then the change logs.
+ */
+export async function tick(cfg: BackupConfig, now = new Date()): Promise<Kind[]> {
+  const full = await latestFull(root(cfg, cfg.db.database));
+  const ran: Kind[] = [];
+  if (!full || now.getTime() - Date.parse(full.createdAt) >= DAY_MS) {
+    await fullBackup(cfg);
+    await filesBackup(cfg);
+    ran.push('full', 'files');
+  }
+  await binlogBackup(cfg);
+  ran.push('binlog');
+  return ran;
+}
+
 export async function latestFull(dir: string, before?: Date): Promise<FullManifest | null> {
   const all = (await manifests<FullManifest>(join(dir, 'full'))).map(([, m]) => m);
   const usable = all.filter((m) => !before || new Date(m.createdAt) <= before);

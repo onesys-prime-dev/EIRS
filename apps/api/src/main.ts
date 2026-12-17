@@ -9,8 +9,8 @@ const config = loadConfig();
 const prisma = createPrismaClient({ role: 'app' });
 const mailer = createMailer(config);
 const app = await createApp({ config, prisma, mailer });
-// Loopback only: Nginx is the only way in (system-design §1).
-await app.listen(config.port, '127.0.0.1');
+// Nginx is the only way in (system-design §1): loopback, or the private network of the containers.
+await app.listen(config.port, config.host);
 logger.info(
   { port: config.port, mode: config.mode, version: config.softwareVersion },
   'EIRS API started',

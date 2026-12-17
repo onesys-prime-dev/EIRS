@@ -1,16 +1,22 @@
 import { defineConfig } from 'prisma/config';
-import { dbTarget, loadEnv, mysqlUrl } from './src/env.js';
+import { dbTarget, driverOptions, loadEnv, mysqlUrl, type DbTarget } from './src/env.js';
 
 // Migrations run as eirs_migrator, never as the app user (SEC-DB-2).
 // DB_TARGET=test points them at the test schema.
 loadEnv();
 const database = process.env.DB_TARGET === 'test' ? process.env.DB_TEST_NAME : process.env.DB_NAME;
 
+/** Away from this machine the migration connection checks the server's certificate too. */
+function url(t: DbTarget): string {
+  if (!driverOptions(t).ssl) return mysqlUrl(t);
+  return `${mysqlUrl(t)}?sslaccept=strict&sslcert=${encodeURIComponent(process.env.DB_SSL_CA!)}`;
+}
+
 export default defineConfig({
   schema: 'prisma/schema.prisma',
   migrations: { path: 'prisma/migrations' },
   datasource: {
-    url: mysqlUrl(dbTarget('migrator', database)),
-    shadowDatabaseUrl: mysqlUrl(dbTarget('migrator', process.env.DB_SHADOW_NAME ?? 'eirs_shadow')),
+    url: url(dbTarget('migrator', database)),
+    shadowDatabaseUrl: url(dbTarget('migrator', process.env.DB_SHADOW_NAME ?? 'eirs_shadow')),
   },
 });

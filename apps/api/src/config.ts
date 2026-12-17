@@ -8,6 +8,9 @@ export interface AppConfig {
   mode: 'A' | 'B';
   production: boolean;
   port: number;
+  /** Address to listen on, and which proxies may say who the caller is. */
+  host: string;
+  trustProxy: string;
   /** Origin of the screens, e.g. https://eirs.example.ph; used for the Origin check and links. */
   appOrigin: string;
   database?: string;
@@ -33,7 +36,13 @@ export interface AppConfig {
   mfaPerUserPer5Min: number;
   inviteTtlMs: number;
   resetTtlMs: number;
-  smtp: { host: string; port: number; from: string; requireTls: boolean };
+  smtp: {
+    host: string;
+    port: number;
+    from: string;
+    requireTls: boolean;
+    auth?: { user: string; pass: string };
+  };
   /** Generated documents. Outside every web root; only the API reads them. */
   documentsDir: string;
   softwareName: string;
@@ -75,6 +84,9 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     mode: process.env.EIRS_MODE === 'B' ? 'B' : 'A',
     production,
     port: Number(process.env.API_PORT ?? 3000),
+    // Loopback unless a proxy in another container has to reach it.
+    host: process.env.API_HOST ?? '127.0.0.1',
+    trustProxy: process.env.TRUST_PROXY ?? 'loopback',
     appOrigin: process.env.APP_ORIGIN ?? `http://localhost:${process.env.WEB_PORT ?? 5173}`,
     // Keys given by the caller (tests) are not read from the environment.
     fieldKeys:
@@ -104,6 +116,9 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       port: Number(process.env.SMTP_PORT ?? 1025),
       from: process.env.MAIL_FROM ?? 'eirs@localhost',
       requireTls: production,
+      auth: process.env.SMTP_USER
+        ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD ?? '' }
+        : undefined,
     },
     documentsDir: process.env.DOCUMENT_DIR ?? join(repoRoot, 'var', 'documents'),
     softwareName: 'EIRS',
