@@ -20,6 +20,8 @@
     "generate": "prisma generate",
     "admin": "tsx scripts/admin.ts",
     "migrate": "prisma migrate deploy && DB_TARGET=test prisma migrate deploy",
+    "migrate:deploy": "prisma migrate deploy",
+    "seed:deploy": "tsx --conditions=@eirs/source scripts/seed.ts",
     "migrate:dev": "prisma migrate dev",
     "seed": "tsx --conditions=@eirs/source scripts/seed.ts && DB_TARGET=test tsx --conditions=@eirs/source scripts/seed.ts",
     "postinstall": "prisma generate"

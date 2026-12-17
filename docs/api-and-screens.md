@@ -140,12 +140,13 @@ Session cookie + CSRF header on changes. All responses `Cache-Control: no-store`
 | GET, POST, PATCH | `/api/webhooks[/:id]`, POST `/:id/secret`, `/:id/test` | `webhook.manage` (secret shown once) |
 | GET | `/api/webhooks/:id/deliveries` | `webhook.manage` |
 | POST, GET | `/api/uploads`, `/api/uploads/:id`, GET `/api/uploads/options`, `/:id/result` | `upload.create` |
-| POST, GET | `/api/exports`, `/api/exports/:id` | `export.full` |
+| GET, POST | `/api/exports` (list, start one) | `export.full` (step-up) |
+| GET | `/api/exports/:id/file` | `export.full` | The package. The stored file's checksum is checked first; the link ends 7 days after the export is ready |
 | GET, PUT | `/api/bir/credentials` | `bir.manage` (keys write-only, never returned) |
 | POST | `/api/bir/environment` | `bir.manage` (live needs Permit to Transmit recorded) |
 | POST | `/api/bir/test-connection` | `bir.manage` |
 | GET, PATCH | `/api/settings` | `company.view` / `settings.manage` |
-| GET, POST | `/api/license` | `license.manage` (Mode A) |
+| GET, POST | `/api/license` | `license.manage` (Mode A); works while the company is read-only, so a lapsed licence can be replaced. GET shows the status, POST loads a licence file |
 | GET | `/api/system/version` | public | Name, version, release (item 10) |
 | GET | `/health`, `/ready` | public, localhost/monitor only | No details |
 

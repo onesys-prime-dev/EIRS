@@ -1,0 +1,137 @@
+# Release (execution-plan S8.9; security-baseline SC-6, MA-1, MA-4).
+# Push a tag such as v0.1.0 from a commit that is already on main and green.
+#
+# What it makes, for that tag only:
+#   - five images (api, worker, web, backup, tools) pushed to ghcr.io, each by digest;
+#   - a Trivy scan of each image. A fixable high or critical finding stops the release;
+#   - a CycloneDX list of parts (SBOM) of each image, attached to it as a signed statement;
+#   - a keyless Sigstore signature on each image (this workflow's identity, nothing stored);
+#   - images.env: the exact digest of each image, signed, and the install bundle, signed;
+#   - a GitHub release with the bundle, images.env, signatures and SBOMs.
+# Nothing here has been run yet: the repository has no release environment until it is private and
+# set up (README, "First release").
+
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  # Lower case, as ghcr.io requires.
+  IMAGE_PREFIX: ghcr.io/onesys-prime-dev/eirs
+  # Trivy 0.77.0 by digest. Trivy's March 2026 compromise hit releases 0.69.4 to 0.69.6 and most
+  # trivy-action tags, so it is run from a pinned image and never through its action. Re-read
+  # https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23 before changing it.
+  TRIVY_IMAGE: ghcr.io/aquasecurity/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+  # The database image clients run, by digest (the same one CI tests against).
+  DB_IMAGE: mysql:8.4@sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b134676ac
+
+jobs:
+  release:
+    name: Build, scan, sign, publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # Needs a person to approve (GitHub environment with required reviewers; SEC-SC-4).
+    environment: release
+    permissions:
+      contents: write # the release itself
+      packages: write # push images
+      id-token: write # keyless signing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: The tag must be on main
+        run: |
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
+            || { echo "::error::$GITHUB_REF_NAME is not on main. Tag a commit that is on main."; exit 1; }
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Build and push the images
+        env:
+          LICENSE_PUBLIC_KEY_B64: ${{ vars.LICENSE_PUBLIC_KEY_B64 }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          : > "$RUNNER_TEMP/digests.txt"
+          for t in api worker web backup tools; do
+            docker buildx build \
+              --file deploy/mode-a/Dockerfile --target "$t" \
+              --build-arg "EIRS_VERSION=$version" --build-arg "EIRS_RELEASE=$GITHUB_SHA" \
+              --build-arg "LICENSE_PUBLIC_KEY_B64=$LICENSE_PUBLIC_KEY_B64" \
+              --provenance=mode=max --sbom=false \
+              --tag "$IMAGE_PREFIX-$t:$version" \
+              --metadata-file "$RUNNER_TEMP/meta-$t.json" --push .
+            digest=$(jq -r '."containerimage.digest"' "$RUNNER_TEMP/meta-$t.json")
+            case "$digest" in sha256:*) ;; *) echo "::error::no digest for $t"; exit 1 ;; esac
+            echo "$t $digest" >> "$RUNNER_TEMP/digests.txt"
+          done
+
+      - name: Scan every image (a fixable high or critical finding stops the release) and list its parts
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          while read -r t digest; do
+            ref="$IMAGE_PREFIX-$t@$digest"
+            docker run --rm -e TRIVY_USERNAME -e TRIVY_PASSWORD "$TRIVY_IMAGE" image \
+              --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress "$ref"
+            docker run --rm -e TRIVY_USERNAME -e TRIVY_PASSWORD -v "$PWD/release:/out" "$TRIVY_IMAGE" image \
+              --format cyclonedx --output "/out/eirs-$t.cdx.json" --no-progress "$ref"
+          done < "$RUNNER_TEMP/digests.txt"
+
+      - name: Sign the images and attach their parts lists
+        run: |
+          set -euo pipefail
+          while read -r t digest; do
+            ref="$IMAGE_PREFIX-$t@$digest"
+            cosign sign --yes "$ref"
+            cosign attest --yes --type cyclonedx --predicate "release/eirs-$t.cdx.json" "$ref"
+          done < "$RUNNER_TEMP/digests.txt"
+
+      - name: List the images, and sign the list and the install bundle
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          {
+            echo "EIRS_VERSION=$version"
+            while read -r t digest; do
+              echo "EIRS_$(echo "$t" | tr a-z A-Z)_IMAGE=$IMAGE_PREFIX-$t@$digest"
+            done < "$RUNNER_TEMP/digests.txt"
+            echo "EIRS_DB_IMAGE=$DB_IMAGE"
+          } > release/images.env
+          cosign sign-blob --yes --bundle release/images.env.sigstore.json release/images.env
+
+          # The bundle: scripts and settings files plus the signed list, so one signature covers all.
+          stage="eirs-mode-a-$version"
+          mkdir -p "$RUNNER_TEMP/$stage"
+          cp deploy/mode-a/{docker-compose.yml,mysql.cnf,nginx.conf.template,lib.sh,install.sh,update.sh,ctl.sh,README.md} "$RUNNER_TEMP/$stage/"
+          cp release/images.env release/images.env.sigstore.json "$RUNNER_TEMP/$stage/"
+          tar -C "$RUNNER_TEMP" --owner=0 --group=0 -czf "release/$stage.tar.gz" "$stage"
+          cosign sign-blob --yes --bundle "release/$stage.tar.gz.sigstore.json" "release/$stage.tar.gz"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release/* \
+            --repo "$GITHUB_REPOSITORY" --title "EIRS $GITHUB_REF_NAME" --generate-notes --verify-tag

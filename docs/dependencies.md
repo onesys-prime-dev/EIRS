@@ -28,6 +28,8 @@ Every package added to the project is listed here with its purpose and who appro
 | `csv-parse` | 7.0.3 | documents | Reads uploaded CSV sales files | Proposed (Step 7) |
 | `saxes` | 6.0.0 | documents | Reads the XML inside uploaded XLSX files; refuses DOCTYPE, resolves no external entities | Proposed (Step 7) |
 | `@simplewebauthn/server`, `@simplewebauthn/browser` | 14.2.0 | api, web | Passkeys (WebAuthn) as a second step (SEC-AU-3); the server package does the signature and origin checks | Proposed (Step 7) |
+| `yazl` | 3.3.1 | api | Writes the ZIP of the full data export (`@types/yazl` 3.3.1 in development). MIT; one dependency (`buffer-crc32`); no install script | Proposed (Step 8) |
+| `age-encryption` | 0.3.1 | backup | Encrypts backups to the officers' public keys with age (SEC-BK-2). BSD-3-Clause; pure JavaScript on the `@noble`/`@scure` libraries; no install script | Proposed (Step 8) |
 | `qrcode` | 1.5.4 | web | Draws the authenticator set-up QR code in the browser, so the secret never goes to a third-party service | Proposed (Step 1) |
 
 ## Development and build
@@ -61,4 +63,4 @@ Install scripts allowed (`allowBuilds` in `pnpm-workspace.yaml`): `prisma`, `@pr
 | E-2 | `overrides: effect@<3.22.1 → 3.22.6` | `@prisma/config` 7.10.1 pins `effect` 3.20.0, affected by GHSA-7589-6fvf-x4pw (ReDoS). 3.22.6 is the same major version. Only the config loader uses it, on our own config file | `@prisma/config` depends on a fixed `effect` |
 | E-3 | Licence: `dejavu-fonts-ttf` 2.37.3 (reported as "Unknown") | The font embedded in invoice PDFs. Bitstream Vera licence with public-domain changes: free to embed and ship, not to be sold on its own. **Needs sign-off** | A font with a standard SPDX licence replaces it |
 | E-4 | Licence: `mariadb` 3.5.4 is LGPL-2.1-or-later | The MySQL driver Prisma 7 uses; it runs in the app. Used unmodified as a separate package, which LGPL allows. Installed copies given to clients (Mode A) must include its licence and let the library be replaced. Found on 16 December 2026, when the licence check was fixed to cover every workspace. **Needs sign-off** | Prisma offers a MySQL driver under a permissive licence |
-| E-5 | Licence: `elkjs` 0.11.1 is EPL-2.0 | Comes with Prisma Studio inside the `prisma` CLI. Developer tool only; leave it out of release images. **Needs sign-off** | Prisma drops it |
+| E-5 | Licence: `elkjs` 0.11.1 is EPL-2.0 | Comes with Prisma Studio inside the `prisma` CLI. Developer tool only. It is not in the `api`, `worker`, `backup` or `web` images (they hold production dependencies only), but **the `tools` image carries the whole workspace, so it is there**. **Needs sign-off** | Prisma drops it |

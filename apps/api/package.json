@@ -7,7 +7,8 @@
   "scripts": {
     "dev": "tsx watch --conditions=@eirs/source src/main.ts",
     "start": "node dist/main.js",
-    "bootstrap": "tsx --conditions=@eirs/source scripts/bootstrap.ts"
+    "bootstrap": "tsx --conditions=@eirs/source scripts/bootstrap.ts",
+    "support-session": "tsx --conditions=@eirs/source scripts/support-session.ts"
   },
   "dependencies": {
     "@eirs/crypto": "workspace:*",

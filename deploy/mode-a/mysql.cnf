@@ -1,0 +1,40 @@
+# MySQL 8.4 for one EIRS installation (security-baseline DB-1; data-model §11).
+# Mounted at /etc/mysql/conf.d/eirs.cnf. The database is not published to the host: only the
+# compose network "back" (which has no route out) reaches it, and only over TLS.
+
+[mysqld]
+# Inside the container; the port is not mapped to the host.
+bind-address = 0.0.0.0
+# Names are not looked up: user accounts are matched by address (the "back" network's range).
+skip-name-resolve
+skip-symbolic-links
+mysqlx = OFF
+
+# TLS for every connection except the local socket the image uses to start itself.
+require_secure_transport = ON
+tls_version = TLSv1.2,TLSv1.3
+ssl_ca = /etc/mysql/tls/ca.pem
+ssl_cert = /etc/mysql/tls/server-cert.pem
+ssl_key = /etc/mysql/tls/server-key.pem
+
+# No file import or export through SQL.
+local_infile = OFF
+secure_file_priv = NULL
+
+# Strict mode, UTC, one character set (data-model).
+sql_mode = ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION
+default_time_zone = +00:00
+character_set_server = utf8mb4
+collation_server = utf8mb4_0900_ai_ci
+
+# Binary logs: the 5-minute change-log copies and point-in-time restore need them (SEC-BK-1).
+# Kept 14 days here; the backup tool copies each closed log off the server.
+log_bin = binlog
+binlog_format = ROW
+binlog_expire_logs_seconds = 1209600
+sync_binlog = 1
+innodb_flush_log_at_trx_commit = 1
+# Triggers are made by eirs_migrator, which has no SUPER (data-model §11).
+log_bin_trust_function_creators = ON
+
+max_connections = 100

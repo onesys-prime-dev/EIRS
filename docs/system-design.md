@@ -444,12 +444,12 @@ An invoice's transmission status shown on screen is the **least advanced** of it
 | `render-report` | Not built: reports are made on request, up to 100,000 rows (5,000 as PDF). Add it if real volumes need more | PDF/XLSX to `generated_files` |
 | `webhook-deliver` | On BIR result, cancel | Signed POST; retries 1, 5, 15, 60 min, then hourly for 24 h |
 | `import` | Not a worker job: the API process does it (section 10.4) | |
-| `build-export` | On request | Section 11.1 |
+| `build-export` | Not a worker job: the API process builds the package in the background after the request (section 11.1) | |
 | `audit-anchor` | Daily 00:30 PHT | Sign each company's chain head; write outside the database |
 | `audit-verify` | Daily 01:30 PHT; on demand | Recompute chains; alert SEV-1 on mismatch |
 | `field-key-rotate` | By hand after adding a key version ([key-rotation.md](key-rotation.md)) | Re-encrypt fields that may change to the newest key version |
 | `license-check` | Daily (Mode A) | Section 11.2 |
-| `backup-check` | Daily | Read the backup report; alert if missing or failed |
+| `backup-check` | Hourly (Mode A, `BACKUP_CHECK=on`) | Read the backup report; log an error (`backup_problem`) if a change log is older than 15 minutes, or a dump or documents copy older than 26 hours, or a run failed |
 | `cleanup` | Hourly | Expired sessions, tokens, generated files past expiry, old import files |
 
 **Runner:** claims jobs with `SELECT … FOR UPDATE SKIP LOCKED`, marks them `running` with a lease (5 minutes), and retries with backoff up to `max_attempts`, then `dead` plus an alert. A crashed worker's lease expires and the job is picked up again; jobs are written to be safe to run twice.
@@ -482,7 +482,7 @@ Each client company can have a **sandbox company** (`companies.sandbox_of`), cre
 
 ### 11.1 Full export
 
-The `build-export` job writes a ZIP:
+The API process writes a ZIP in the background after the request (built in Step 8; the worker is not involved). The package:
 
 - CSV and JSON per table, with a field dictionary.
 - A PDF per issued document, named by serial number.
@@ -496,7 +496,7 @@ The package is stored encrypted at rest. It downloads over an authenticated link
 ### 11.2 License (Mode A)
 
 - License file = JSON `{licenseId, customer, plan, maxBranches, issuedAt, expiresAt}` signed Ed25519 by our license server. The public key is built into the image.
-- `license-check` posts only `{licenseKey, version, installationId}` and receives a renewed signed file. If our server is unreachable, the current file is honoured for 30 days past its last successful check.
+- `license-check` (daily, 02:15 PHT) posts only `{licenseKey, version, installationId}` and receives a renewed signed file. If our server is unreachable, the current file is honoured for 30 days past its last successful check. Loading an old, expired file again gives no new grace, and neither does a refusal from our server. Our side is `apps/license-server` (issues and renews files; holds no invoice data).
 - Lapsed or expired: the company becomes `read_only` (no new documents; viewing and export work). Never a remote kill switch.
 
 ### 11.3 Version and settings (module 16)
@@ -534,19 +534,20 @@ The package is stored encrypted at rest. It downloads over an authenticated link
 
 ### 13.2 Mode A (client server)
 
-- `docker-compose.yml`:
-  - `proxy` (Nginx with TLS; the client's certificate or a generated one)
-  - `api`
-  - `worker`
-  - `db` (MySQL 8.4, internal network only)
-  - `backup` (binlog copy every 5 minutes, daily encrypted dump to the client's storage)
+- Files are in `deploy/mode-a/` (written in Step 8, **not yet run**: [README](../deploy/mode-a/README.md)). `docker-compose.yml`:
+  - `web` (Nginx: TLS, the screens, sends `/api` and `/v1` to the API; the client's certificate or a generated one)
+  - `api`, `worker`
+  - `db` (MySQL 8.4 on a network with no route out; TLS required; not published)
+  - `backup` (change logs every 5 minutes, daily encrypted dump and documents copy, written with age to the officers' public keys)
+  - `tools` (by hand only: set-up, migrations, first company, restore)
 - `install.sh`:
-  1. Checks the server (CPU, RAM, disk, Docker version, clock sync).
-  2. Generates all secrets into `.env` (0600) (SEC-MA-2).
-  3. Verifies image signatures (cosign).
-  4. Starts the stack and runs migrations.
-  5. Prints a one-time set-up code for the first admin.
-- `update.sh`: verify signature → backup → pull → migrate → restart → health check → keep the previous image tag for rollback.
+  1. Checks the server and the signatures on the images.
+  2. Makes all secrets on that server, one file per program, mode 0600 (SEC-MA-2); never overwrites; refuses a half-made set.
+  3. Pulls and starts the database, then runs set-up, migrations, grants and reference data.
+  4. Starts the rest and waits for the API. There is no default administrator: the next step, `bootstrap`, prints a one-time invitation link.
+- `update.sh`: verify the signed bundle and every image → full backup → pull → migrate → restart → health check; if the API is not healthy, put the previous images back. Database changes must only add.
+- `.github/workflows/release.yml`: on a version tag, build the five images, Trivy scan (pinned image), SBOM, keyless cosign signatures, a signed `images.env` and install bundle, GitHub release. Not yet run.
+- Remote support: [docs/support/remote-support.md](support/remote-support.md). Client onboarding: [docs/onboarding/](onboarding/client-onboarding-kit.md).
 - Minimum server (to confirm by load test): 2 vCPU, 4 GB RAM, 40 GB SSD, fixed public IP (BIR approval of the server address, as reported).
 
 ### 13.3 CI/CD workflows (`.github/workflows`)

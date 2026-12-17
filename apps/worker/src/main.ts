@@ -1,9 +1,11 @@
+import { writeFile } from 'node:fs/promises';
 import { createPrismaClient } from '@eirs/db';
 import { loadWorkerConfig } from './config.js';
 import { runJob } from './jobs/index.js';
 import { logger } from './logger.js';
 import { nextDailyPht, Scheduler } from './schedule.js';
 
+const HEARTBEAT_FILE = process.env.HEARTBEAT_FILE ?? '/tmp/eirs-alive';
 const cfg = loadWorkerConfig();
 const db = createPrismaClient({ role: 'app', database: cfg.database, connectionLimit: 3 });
 
@@ -45,6 +47,13 @@ const scheduler = new Scheduler(
 );
 scheduler.start();
 logger.info('EIRS worker started');
+
+// The container's health check reads this file: it is fresh only while the process is running.
+const heartbeat = () =>
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- a fixed path set by the container
+  writeFile(HEARTBEAT_FILE, String(Date.now())).catch(() => undefined /* read-only: no check */);
+void heartbeat();
+setInterval(() => void heartbeat(), 30_000).unref();
 
 async function shutdown(signal: string): Promise<void> {
   logger.info({ signal }, 'stopping');

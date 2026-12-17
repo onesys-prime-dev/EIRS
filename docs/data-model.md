@@ -361,7 +361,7 @@ Index `(status, run_at)`. Done jobs are deleted after 30 days.
 `(import_job_id, row_no, pos_reference, data enc NULL, status ENUM('pending','issued','duplicate','rejected'), invoice_id NULL, error_code NULL, error_message NULL)`. `data` holds the row's values until it is processed.
 
 ### export_jobs (co)
-`(scope ENUM('full','period'), period_from NULL, period_to NULL, status, file_id NULL, manifest_sha256, requested_by, created_at, finished_at, downloaded_at)`.
+`(id, company_id, status, requested_by, created_at, finished_at NULL, expires_at NULL, downloaded_at NULL, file_sha256 NULL, zip_sha256 NULL, zip_size NULL, error NULL)`. Only full exports exist (no period scope). The package is stored encrypted outside any web folder; `file_sha256` is of that stored file and is checked before download, `zip_sha256` is of the ZIP the client receives.
 
 ### generated_files (co)
 `(kind ENUM('report','export','import_result'), path, sha256, size, expires_at, created_at, created_by)`. Files are stored encrypted at rest outside any web folder.
@@ -413,7 +413,7 @@ Indexes: `(company_id, occurred_at)`, `(company_id, entity_type, entity_id)`, `(
 `(id, kind ENUM('binlog','full','snapshot','files'), started_at, finished_at, size_bytes, sha256, location, status, error)`. Written by backup scripts with their own database user.
 
 ### licenses (Mode A)
-`(id, license_file TEXT, license_id, plan, expires_at, last_check_at, last_check_ok_at, status ENUM('valid','grace','lapsed'))`.
+`(id, license_file TEXT, license_id, plan, expires_at, last_check_at, last_check_ok_at, refused_at NULL, status ENUM('valid','grace','lapsed'))`. `refused_at` is set when our licence server answers that it will not renew; there is no grace after that.
 
 ---
 
@@ -425,7 +425,7 @@ Created by `packages/db/sql/grants.sql`, run by an administrator once per enviro
 |---|---|
 | `eirs_migrator` | ALL on the EIRS schema (DDL, triggers). Used only by deploy and migrations. Never by the running app |
 | `eirs_app` | Section below |
-| `eirs_backup` | `SELECT, SHOW VIEW, TRIGGER, LOCK TABLES, EVENT, RELOAD, REPLICATION CLIENT, PROCESS` as the backup tool needs; INSERT on `backup_runs` |
+| `eirs_backup` | `SELECT, SHOW VIEW, TRIGGER, LOCK TABLES, EVENT` on the schema; `RELOAD, PROCESS, REPLICATION CLIENT, REPLICATION SLAVE` on the server (a dump, closing a change log and copying it); INSERT on `backup_runs`. Made only where backups run (`DB_BACKUP_USER`) |
 | `eirs_readonly` | SELECT only, for support investigation under a grant (Mode B), on a replica if available |
 
 **`eirs_app` rights**

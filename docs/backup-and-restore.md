@@ -23,6 +23,8 @@ Not covered by these commands: server snapshots (weekly, at the hosting provider
 5. **Schedule.** `full` and `files` daily, `binlog` every 5 minutes (cron or the backup container).
 6. **Watch.** Set `BACKUP_CHECK=on` for the worker. Each hour it raises `backup_problem` if a backup is late or failed. The same reports are in the `backup_runs` table.
 
+**In a Mode A installation** (Docker, [deploy/mode-a](../deploy/mode-a/README.md)) the installer does the set-up: the database user, the schedule (the `backup` container runs `schedule`), `BACKUP_CHECK=on` and the officers' public keys from `--backup-recipient`. Run the commands below as `/opt/eirs/ctl.sh run --rm backup <command>`. A restore also needs the administrator's settings (`DB_ADMIN_*`, in `env/tools.env`) and the officer's key file inside the container, so do the first restores on a spare server and write down exactly what worked. **This has not been run in containers yet.**
+
 Commands run as `pnpm --filter @eirs/backup backup <command>` from the source, or `node apps/backup/dist/main.js <command>` in an installation. `MYSQL_BIN_DIR` says where `mysqldump`, `mysqlbinlog` and `mysql` are, if they are not on the PATH. Use the programs of the same MySQL version as the server.
 
 ## 3. Restore

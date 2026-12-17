@@ -10,7 +10,7 @@
  * DOCUMENT_DIR, MYSQL_BIN_DIR. Restore also needs DB_ADMIN_USER and DB_ADMIN_PASSWORD.
  */
 /* eslint-disable security/detect-non-literal-fs-filename -- files named by the operator */
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { generateIdentity, identityToRecipient } from 'age-encryption';
 import { dbTarget, loadEnv, repoRoot, requireEnv } from '@eirs/db';
@@ -69,6 +69,12 @@ async function run([command, ...args]: string[]): Promise<void> {
     }
     case 'schedule': {
       const cfg = await config();
+      // The container's health check reads this file; a failed turn does not stop it being fresh,
+      // because the failure is already in backup_runs and raised by the worker's check.
+      const heartbeat = process.env.HEARTBEAT_FILE ?? '/tmp/eirs-alive';
+      const beat = () => writeFile(heartbeat, String(Date.now())).catch(() => undefined);
+      setInterval(() => void beat(), 30_000).unref();
+      await beat();
       for (;;) {
         // A failed turn is recorded in backup_runs and tried again at the next one.
         try {

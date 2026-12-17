@@ -20,3 +20,15 @@ updates:
       day: monday
     cooldown:
       default-days: 7
+  # Base images of the Mode A containers (pinned by digest in deploy/mode-a/Dockerfile).
+  - package-ecosystem: docker
+    directory: /deploy/mode-a
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    ignore:
+      # Node.js moves to a new major version only by a decision (D-14), not by a bot.
+      - dependency-name: node
+        update-types: ['version-update:semver-major']

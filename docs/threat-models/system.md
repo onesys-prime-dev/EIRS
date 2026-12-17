@@ -1,6 +1,6 @@
 # Threat model: whole system (v1)
 
-Task S0.13. Method: STRIDE per part and per trust boundary, using the boundaries **TB-1 to TB-8** in [architecture.md](../architecture.md). Controls are the SEC-xx codes in [security-baseline.md](../security-baseline.md) (prefix dropped). Status: **B** = built and tested, **P** = planned (step given). A planned control is never described as done in the specifications (C14).
+Task S0.13. Method: STRIDE per part and per trust boundary, using the boundaries **TB-1 to TB-8** in [architecture.md](../architecture.md). Controls are the SEC-xx codes in [security-baseline.md](../security-baseline.md) (prefix dropped). Status: **B** = built and tested, **W** = written but never run (it needs an environment the development PC lacks, such as Docker), **P** = planned (step given). A planned control is never described as done in the specifications (C14).
 
 Version 1, 16 December 2026. Review at every step gate; each step adds a threat model for its new features in this folder.
 
@@ -44,7 +44,7 @@ Version 1, 16 December 2026. Review at every step gate; each step adds a threat 
 | T-6 | Discount abuse by a cashier | App | Discount rules from approved tables; claim details required; special-category reports for review; audit of every claim | B for the rules (Step 2) and for required, encrypted claim details (Step 3). B: SC, PWD, NAC and SP reports, each audited (Step 5) |
 | T-7 | Encrypted value copied to another row to reveal or swap data | TB-4 | AES-256-GCM with company, table, column and row ID as authenticated data (CR-2) | B (`packages/crypto`, tests) |
 | T-8 | Malicious dependency or CI change | TB-7 | Approved packages, 7-day release age, build-script allowlist, trust policy, frozen lockfile, pinned actions, CODEOWNERS, gitleaks, OSV, CodeQL (SC-1 to SC-5) | B (settings and workflows); P (repository rules, S0.3) |
-| T-9 | Tampered Mode A update | TB-7 → client | Signed images, verified by `update.sh` (MA-4, SC-6) | P (Step 8) |
+| T-9 | Tampered Mode A update | TB-7 → client | Signed images, verified by `update.sh` (MA-4, SC-6) | W (Step 8: written in `deploy/mode-a/` and `release.yml`, never run; no Docker or cosign on the development PC) |
 
 ### Repudiation
 
@@ -59,7 +59,7 @@ Version 1, 16 December 2026. Review at every step gate; each step adds a threat 
 | # | Threat | Where | Controls | Status |
 |---|---|---|---|---|
 | I-1 | One client reads another's data by changing IDs | App, TB-3 → TB-4 | Company resolved from the session or API key only; Prisma extension adds `company_id` to every query and throws without it; composite foreign keys stop cross-company branch references; tests with two companies on every endpoint (AZ-3) | B (composite keys, extension, two-company tests on every Step 1 endpoint); each later step adds its endpoints to the tests |
-| I-2 | Database dump or backup leak exposes personal data | TB-4, TB-8 | Field encryption for TINs and claim details (CR-2); encrypted backups (BK-2); keys outside the database (KM-1) | B (TINs and claim details, Steps 2–3); P (backups, Step 8) |
+| I-2 | Database dump or backup leak exposes personal data | TB-4, TB-8 | Field encryption for TINs and claim details (CR-2); encrypted backups (BK-2); keys outside the database (KM-1) | B (TINs and claim details, Steps 2–3; backups encrypted with age, restore tested, Step 8). P: the off-server undeletable copy is the client's duty (checked at onboarding) |
 | I-3 | Secrets in Git, logs or error messages | All | `.env` and `keys/` ignored, gitleaks and push protection (KM-1); log redaction (LG-1); generic errors with a request ID (WEB-3) | B (ignore rules, gitleaks in CI, log redaction, generic errors) |
 | I-4 | Server-side request forgery through webhooks | TB-3 → TB-5 | Address checks against private ranges at send time, no redirects (API-7) | B (Step 7; `outbound.test.ts`) |
 | I-5 | Spreadsheet formula injection in exports | Client PC | Cells starting with `= + - @`, tab or return are prefixed, and no cell is ever a formula (IN-3) | B (`report.test.ts`, `reports.db.test.ts`) |

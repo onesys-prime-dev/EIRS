@@ -83,12 +83,14 @@ jobs:
         run: pnpm --filter @eirs/db exec prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
       - run: pnpm db:admin grants
       - run: pnpm db:seed
-      # The restore test needs mysqldump, mysqlbinlog and mysql of the server's own version.
-      - name: MySQL programs from the server image
+      # The restore test needs mysqldump, mysqlbinlog and mysql of the server's own version. They are
+      # taken from the same image the Mode A backup container is built on (deploy/mode-a/Dockerfile).
+      - name: MySQL programs of the server's version
         run: |
+          docker build --file deploy/mode-a/Dockerfile --target mysql-tools --tag eirs-mysql-tools .
           mkdir -p "$RUNNER_TEMP/mysql-bin"
           for tool in mysql mysqldump mysqlbinlog; do
-            printf '#!/bin/sh\nexec docker run --rm -i --network host -e TZ -v /tmp:/tmp mysql@sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b134676ac %s "$@"\n' "$tool" > "$RUNNER_TEMP/mysql-bin/$tool"
+            printf '#!/bin/sh\nexec docker run --rm -i --network host --user "$(id -u):$(id -g)" -e TZ -v /tmp:/tmp --entrypoint %s eirs-mysql-tools "$@"\n' "$tool" > "$RUNNER_TEMP/mysql-bin/$tool"
             chmod +x "$RUNNER_TEMP/mysql-bin/$tool"
           done
           echo "MYSQL_BIN_DIR=$RUNNER_TEMP/mysql-bin" >> "$GITHUB_ENV"

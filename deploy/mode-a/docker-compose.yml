@@ -1,0 +1,138 @@
+# One EIRS installation (Mode A). Run with the scripts next to this file, which pass the two
+# settings files:   docker compose --env-file .env --env-file images.env ...
+#
+#   .env        this server's own choices (made by install.sh): name, ports, backup folder
+#   images.env  the exact image of each program, by digest. Signed; update.sh checks the signature.
+#
+# Every program: not root, read-only file system, no Linux capabilities, no new privileges.
+# The database sits on "back", a network with no route out and no published port (SEC-MA-1, MA-2).
+
+name: eirs
+
+x-hardened: &hardened
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+  pids_limit: 512
+  logging:
+    driver: json-file
+    options: { max-size: '10m', max-file: '5' }
+
+networks:
+  # Database, API, worker, backup and tools. internal: true means no way out to the internet.
+  back:
+    internal: true
+    ipam:
+      config: [{ subnet: 172.29.0.0/24 }]
+  # Nginx, plus the API and worker, which need to send mail, reach our licence server and webhooks.
+  front: {}
+
+volumes:
+  db-data:
+  documents:
+  anchors:
+  backups:
+
+services:
+  db:
+    <<: *hardened
+    image: ${EIRS_DB_IMAGE:?images.env is missing}
+    # Not root, so the image's own start-up never needs extra rights.
+    user: '999:999'
+    networks: [back]
+    environment:
+      MYSQL_ROOT_PASSWORD_FILE: /run/eirs/db-root-password
+      # The administrator account may connect only from this server's own back network.
+      MYSQL_ROOT_HOST: '172.29.0.%'
+      TZ: UTC
+    volumes:
+      - db-data:/var/lib/mysql
+      - ./mysql.cnf:/etc/mysql/conf.d/eirs.cnf:ro
+      - ./secrets/db-tls:/etc/mysql/tls:ro
+      - ./secrets/db-root-password:/run/eirs/db-root-password:ro
+    tmpfs:
+      - /tmp
+      - /var/run/mysqld
+    healthcheck:
+      test: ['CMD', 'mysqladmin', 'ping', '-h', 'localhost']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+
+  api:
+    <<: *hardened
+    image: ${EIRS_API_IMAGE:?images.env is missing}
+    user: '1000:1000'
+    networks: [back, front]
+    env_file: [./env/common.env, ./env/api.env]
+    volumes:
+      - documents:/data/documents
+      - ./secrets/db-tls/ca.pem:/run/eirs/db-ca.pem:ro
+    tmpfs: [/tmp]
+    depends_on:
+      db: { condition: service_healthy }
+
+  worker:
+    <<: *hardened
+    image: ${EIRS_WORKER_IMAGE:?images.env is missing}
+    user: '1000:1000'
+    networks: [back, front]
+    env_file: [./env/common.env, ./env/worker.env]
+    volumes:
+      - anchors:/data/anchors
+      - ./secrets/db-tls/ca.pem:/run/eirs/db-ca.pem:ro
+      - ./secrets/audit-anchor.pem:/run/eirs/audit-anchor.pem:ro
+    tmpfs: [/tmp]
+    depends_on:
+      db: { condition: service_healthy }
+
+  web:
+    <<: *hardened
+    image: ${EIRS_WEB_IMAGE:?images.env is missing}
+    user: '101:101'
+    networks: [front]
+    ports:
+      - '${EIRS_BIND:-0.0.0.0}:${EIRS_HTTP_PORT:-80}:8080'
+      - '${EIRS_BIND:-0.0.0.0}:${EIRS_HTTPS_PORT:-443}:8443'
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./secrets/tls:/run/eirs/tls:ro
+    tmpfs: [/tmp]
+    depends_on:
+      api: { condition: service_healthy }
+
+  backup:
+    <<: *hardened
+    image: ${EIRS_BACKUP_IMAGE:?images.env is missing}
+    user: '10001:10001'
+    networks: [back]
+    env_file: [./env/common.env, ./env/backup.env]
+    volumes:
+      # Copies kept here are for restoring quickly. The off-server, undeletable copy
+      # (SEC-BK-3) is the client's storage: point EIRS_BACKUP_PATH at it. See README.
+      - ${EIRS_BACKUP_PATH:-backups}:/backups
+      - documents:/data/documents:ro
+      - ./secrets/db-tls/ca.pem:/run/eirs/db-ca.pem:ro
+      - ./secrets/backup-recipients.txt:/run/eirs/backup-recipients.txt:ro
+    tmpfs: [/tmp]
+    depends_on:
+      db: { condition: service_healthy }
+
+  # Not a service: `docker compose run --rm tools <command>` (see README). Database set-up,
+  # migrations, reference data, the first company. Has the administrator's password, so it is
+  # started only by a person, never at boot.
+  tools:
+    <<: *hardened
+    restart: 'no'
+    image: ${EIRS_TOOLS_IMAGE:?images.env is missing}
+    user: '1000:1000'
+    profiles: [tools]
+    networks: [back]
+    env_file: [./env/common.env, ./env/tools.env]
+    volumes:
+      - ./secrets/db-tls/ca.pem:/run/eirs/db-ca.pem:ro
+    tmpfs: [/tmp]
+    depends_on:
+      db: { condition: service_healthy }

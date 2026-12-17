@@ -1,0 +1,22 @@
+# What never goes into an image (used with deploy/mode-a/Dockerfile; the build context is the repository root).
+.git
+.github
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+coverage
+# Secrets and local data: never in an image
+.env
+.env.*
+!.env.example
+keys
+var
+storage
+tmp
+licenses.json
+*.pem
+# Not needed to build
+docs
+bir
+research_notes
+deploy
