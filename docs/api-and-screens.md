@@ -124,7 +124,7 @@ Session cookie + CSRF header on changes. All responses `Cache-Control: no-store`
 | GET | `/api/reports` | `report.view` | The reports this user may run |
 | GET | `/api/reports/:report?from=&to=&branchId=&period=` | `report.view` | Columns, rows (first 500) and totals. Reports listed in section 4, some need a further permission |
 | GET | `/api/reports/:report/file?…&format=pdf|xlsx` | `report.export` | The file; its SHA-256 is written to the audit trail |
-| GET | `/api/files/:id` | owner's permission | Stored generated files (exports, Step 8); link expires |
+| GET | `/api/files/:id` | owner's permission | **Not built, and not needed so far:** the full export is downloaded through `/api/exports/:id/file` and report files through `/api/reports/:report/file`. Kept as the place for any later stored file |
 | GET | `/api/dashboard` | `invoice.view` (every company role) | Sales only with `sales.view`, BIR counts only with `transmission.view`; a cashier's branch limit applies |
 | GET | `/api/audit?from=&to=&actor=&action=&entity=` | `audit.view` | |
 | POST | `/api/audit/verify` | `audit.verify` | Starts a chain check; result shown on screen |
@@ -151,12 +151,13 @@ Session cookie + CSRF header on changes. All responses `Cache-Control: no-store`
 | GET, PUT | `/api/bir/credentials` | `bir.manage` (step-up; GET too). Secrets are write-only and never returned; GET shows metadata and which environments are allowed. PUT saves a new version (RSA key of 2,048 bits or more required) and revokes the old |
 | POST | `/api/bir/environment` | `bir.manage`. With second approval on, this and the credential PUT answer `{pending:true, approvalId}` and wait for approval. Needs the EIS certificate number and a saved credential for the target; refused while any e-document is waiting or needs action; a sandbox company can never choose live; the fake BIR is refused on a production server. The Permit to Transmit is **not** required (RMC 98-2026: only on the Commissioner's directive) |
 | POST | `/api/bir/test-connection` | `bir.manage`. Signs in with the saved credentials; says what failed, never the values; one test every 10 seconds per company |
-| GET, PATCH | `/api/settings` | `company.view` / `settings.manage` |
+| GET, PATCH | `/api/settings` | `company.view` / `settings.manage` | **Not built.** No company setting needs it yet (the company, branch, series, tax and BIR screens each have their own endpoints). The `settings.manage` permission exists and is held by `client_admin` for when one is added |
 | GET, POST | `/api/license` | `license.manage` (Mode A); works while the company is read-only, so a lapsed licence can be replaced. GET shows the status, POST loads a licence file |
-| GET | `/api/system/version` | public | Name, version, release (item 10) |
-| GET | `/health`, `/ready` | public, localhost/monitor only | No details |
+| GET | `/api/version` | public | Name, version, release (item 10). (Earlier drafts called it `/api/system/version`) |
+| GET | `/api/health` | public | No details. Used by the container health checks and the installer. There is no separate `/ready` |
 
-### Platform (Mode B, `/api/platform`)
+### Platform (Mode B, `/api/platform`) — **not built yet (Step 9)**
+No route uses a `platform.*` permission today, so `esp_admin` and `esp_support` can sign in but have no API or screens. Planned:
 Companies (onboard, suspend, set read-only, close), support grants (request, approve, revoke), status across companies, backup reports, release records.
 
 ### BIR callback (optional, decision C15; built, off by default)

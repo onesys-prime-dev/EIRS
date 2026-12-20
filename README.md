@@ -31,7 +31,7 @@ Local development on Windows with Laragon. Made-up data only: production data is
    mkdir keys
    openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out keys/dev-jws-private.pem
    openssl pkey -in keys/dev-jws-private.pem -pubout -out keys/dev-jws-public.pem
-   node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"   # run once for each of FIELD_ENCRYPTION_KEY, BLIND_INDEX_KEY, API_KEY_PEPPER, SESSION_SECRET
+   node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"   # run once for each of FIELD_ENCRYPTION_KEY, BLIND_INDEX_KEY, API_KEY_PEPPER
    node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"      # run once for each of DB_PASSWORD, DB_MIGRATOR_PASSWORD
    ```
 
