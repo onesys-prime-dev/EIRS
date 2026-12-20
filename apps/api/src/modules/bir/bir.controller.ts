@@ -73,6 +73,11 @@ export class BirController {
       environment: company.birEnvironment,
       eisCertNumber: company.eisCertNumber,
       sandbox: company.sandboxOf !== null,
+      // The address to give BIR for results, when this server answers them (BIR_CALLBACK=on).
+      callback: {
+        enabled: this.cfg.birCallback,
+        url: new URL('/api/v1/receive_invoice_result', this.cfg.appOrigin).toString(),
+      },
       allowedEnvironments: (['fake', 'certification', 'live'] as const).filter(
         (e) => !(e === 'fake' && this.cfg.production) && !(e === 'live' && company.sandboxOf),
       ),

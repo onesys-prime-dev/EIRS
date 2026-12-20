@@ -82,6 +82,9 @@ GRANT SELECT, INSERT, UPDATE ON {{db}}.export_jobs TO {{app}};
 -- BIR sending (Step 6). The credentials are written by the BIR settings screen and read by the sender.
 GRANT SELECT, INSERT ON {{db}}.bir_credentials TO {{app}};
 GRANT UPDATE (status) ON {{db}}.bir_credentials TO {{app}};
+-- The current BIR login (session key, encrypted): written by the worker at each login, read by the
+-- API to check a callback, deleted when it has long expired.
+GRANT SELECT, INSERT, UPDATE, DELETE ON {{db}}.bir_sessions TO {{app}};
 GRANT SELECT, INSERT ON {{db}}.transmission_batches TO {{app}};
 GRANT UPDATE (bir_batch_reference, http_status, response_code, status, next_inquiry_at, inquiries)
   ON {{db}}.transmission_batches TO {{app}};

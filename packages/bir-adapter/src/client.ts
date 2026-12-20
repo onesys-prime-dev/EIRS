@@ -91,7 +91,12 @@ export class BirClient {
 
   constructor(
     private readonly cfg: BirClientConfig,
-    private readonly deps: { now?: () => Date; fetchImpl?: Fetch } = {},
+    private readonly deps: {
+      now?: () => Date;
+      fetchImpl?: Fetch;
+      /** Told after each new login, so the key that signs BIR's callbacks can be kept (callback.ts). */
+      onSession?: (s: BirSession) => void | Promise<void>;
+    } = {},
   ) {
     this.base = checkBaseUrl(cfg.baseUrl);
     this.birKey = createPublicKey(cfg.birPublicKeyPem);
@@ -200,6 +205,11 @@ export class BirClient {
       throw new BirError('BIR login answer is not what was expected', 'protocol');
     }
     this.session = { authToken: p.authToken, sessionKey: p.sessionKey, expiresAt };
+    try {
+      await this.deps.onSession?.(this.session);
+    } catch {
+      // Keeping the key is for callbacks only; sending goes on without it.
+    }
     return this.session;
   }
 

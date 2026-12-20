@@ -159,8 +159,8 @@ Session cookie + CSRF header on changes. All responses `Cache-Control: no-store`
 ### Platform (Mode B, `/api/platform`)
 Companies (onboard, suspend, set read-only, close), support grants (request, approve, revoke), status across companies, backup reports, release records.
 
-### BIR callback (only if the callback is used, decision C15)
-`POST /bir/callback` — BIR's signature verified per BIR's guide; source IPs allowlisted if BIR publishes them.
+### BIR callback (optional, decision C15; built, off by default)
+`PUT /api/v1/receive_invoice_result` and `PUT /api/receive_invoice_result` (BIR's confirmed path, with and without the version). Public in the sense that no one is signed in; **answers 404 unless `BIR_CALLBACK=on`**. BIR's signature (an HMAC with the session key of the company's current BIR login) is checked against the key the sender saved at login; a refusal is always the same `401 CALLBACK_REFUSED`, whichever part was wrong. A good call only brings forward the next inquiry of that batch to "now"; **it never settles a document** (the worker still asks BIR). The BIR settings screen (`GET /api/bir/credentials`) shows `callback: { enabled, url }` so staff know what address to give BIR. Source addresses are not allowlisted: BIR publishes none that we know of, and the signature is the check.
 
 ---
 

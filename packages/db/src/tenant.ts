@@ -33,6 +33,7 @@ export const SCOPED_MODELS: ReadonlySet<string> = new Set([
   'ImportRow',
   'ExportJob',
   'BirCredential',
+  'BirSession',
   'TransmissionBatch',
   'Transmission',
   'SystemStatus',

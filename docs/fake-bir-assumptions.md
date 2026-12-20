@@ -45,6 +45,8 @@
 | A-17 | Only normal documents (`CorrYN = N`) count for the SYN003 duplicate check | Guide: "already registered as a normal e-invoice" | Guide v2.3 |
 | A-18 | The adapter sends correction code `01` for a return, `02` for a price adjustment and `09` for an error (`CORRECTION_CODE` in `packages/bir-adapter/src/payload.ts`) | The meanings of BIR's correction codes are not in the research | JSON v2.1 workbook; ask BIR |
 | A-19 | The JSON field names the adapter uses for the buyer (name, TIN, branch) and for each line (description, unit, quantity, price, amount, VAT, tax code) | Taken from the field list as reported, not from the workbook itself | JSON v2.1 workbook (`docs/bir/`, saved once the repository is private) |
+| A-21 | Our answer to a callback is HTTP 200 `{"status":"received"}`; a refusal is 401 with our usual error body. The fake server ignores the answer (E31 exists, so BIR may check it) | Callback response not in the research | Guide v2.3 §7.4 |
+| A-22 | The callback carries the same headers as a request (`accreditationId`, `applicationId`, `datetime`, `authorization`), and we find the company by those two IDs. The URL given to BIR is the server's address plus `/api/v1/receive_invoice_result`, registered in BIR's portal by a person | How BIR learns our address is not in the research | Guide v2.3 §7.4; portal |
 | A-20 | The adapter sends one e-document per transaction class, with only that class's lines; the amounts are the class's sales, VAT and total | Plan and EIS unique ID rules (one e-document per class) | Certification test cases |
 
 ## What Step 6 did with this list

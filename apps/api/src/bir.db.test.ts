@@ -119,6 +119,11 @@ describe('BIR credentials', () => {
     const text = JSON.stringify(get.body);
     for (const secret of [BIR_PASSWORD, APP_KEY, 'PRIVATE KEY']) expect(text).not.toContain(secret);
     expect((get.body.credentials as { secretsSet: boolean }[])[0]?.secretsSet).toBe(true);
+    // Result calls from BIR are off unless switched on; the screen says where to point BIR if on.
+    expect(get.body.callback).toEqual({
+      enabled: false,
+      url: 'http://localhost:5173/api/v1/receive_invoice_result',
+    });
 
     const raw = await prisma.birCredential.findFirstOrThrow({ where: { companyId: A.id } });
     for (const col of [raw.appKeyEnc, raw.passwordEnc, raw.signingKeyEnc]) {

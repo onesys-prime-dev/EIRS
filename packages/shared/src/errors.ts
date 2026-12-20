@@ -12,6 +12,7 @@ export const ERRORS = {
   CSRF_INVALID: { status: 403, message: 'The request could not be verified. Reload the page.' },
   PERMISSION_DENIED: { status: 403, message: 'You do not have permission to do this.' },
   NOT_FOUND: { status: 404, message: 'Not found.' },
+  CALLBACK_REFUSED: { status: 401, message: 'Not accepted.' },
   VALIDATION_FAILED: { status: 422, message: 'Some fields are not valid.' },
   RATE_LIMITED: { status: 429, message: 'Too many requests. Try again later.' },
   CONFLICT: { status: 409, message: 'This conflicts with an existing record.' },

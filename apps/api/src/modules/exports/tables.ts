@@ -82,6 +82,7 @@ export const NOT_EXPORTED: Readonly<Record<string, string>> = {
   ExportJob: 'The list of exports themselves.',
   BirCredential:
     "The company's BIR keys and password: secrets, kept with BIR and the client, never in a package.",
+  BirSession: "The company's current BIR login key, short-lived and secret: never in a package.",
   SystemStatus: 'The live Online / Offline light: no business record.',
 };
 

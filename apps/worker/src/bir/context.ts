@@ -13,7 +13,12 @@ import {
   type CompanyForBir,
 } from '@eirs/bir-adapter';
 import type { KeyRing } from '@eirs/crypto';
-import { loadBirCredential, type BirCredentialSecrets, type PrismaClient } from '@eirs/db';
+import {
+  loadBirCredential,
+  saveBirSession,
+  type BirCredentialSecrets,
+  type PrismaClient,
+} from '@eirs/db';
 import { sntpOffsetMs } from './ntp.js';
 
 /** How far the clock may be off before sending stops. BIR's own limit is 10 minutes (E05). */
@@ -84,7 +89,26 @@ export class BirContext {
     const key = `${company.id}:${company.birEnvironment}:${cred.version}:${baseUrl}`;
     let client = this.clients.get(key);
     if (!client) {
-      client = new BirClient(this.configFor(company, cred, baseUrl), { now: () => this.now() });
+      const cfg = this.configFor(company, cred, baseUrl);
+      client = new BirClient(cfg, {
+        now: () => this.now(),
+        // The key BIR signs its callbacks with is kept for the API to check them (callback.ts).
+        // Only this client does so: the probe has a login of its own and must not replace it.
+        onSession: (s) =>
+          saveBirSession(
+            this.db,
+            this.ring,
+            {
+              companyId: company.id,
+              environment: company.birEnvironment,
+              accreditationId: cfg.accreditationId,
+              applicationId: cfg.applicationId,
+              sessionKey: s.sessionKey,
+              expiresAt: s.expiresAt,
+            },
+            this.now(),
+          ),
+      });
       this.clients.set(key, client);
       // Older versions of this company's client are no longer needed.
       for (const k of this.clients.keys()) {

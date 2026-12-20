@@ -13,6 +13,7 @@ import {
   ensureChainHead,
   invoiceContentHash,
   loadEnv,
+  findBirSessionKeys,
   saveBirCredential,
   type PrismaClient,
 } from '@eirs/db';
@@ -549,6 +550,49 @@ describe('pacing', () => {
     expect(waits[1]!).toBeGreaterThan(19_000);
     await paced.pace({ ...cert, birEnvironment: 'fake' });
     expect(waits.length).toBe(2);
+  });
+});
+
+describe('the login key kept for BIR callbacks', () => {
+  // Made-up logins of earlier runs share these IDs.
+  beforeEach(async () => {
+    await db.birSession.deleteMany({ where: { accreditationId: ACC } });
+  });
+
+  const company = (id: string) => ({
+    id,
+    eisCertNumber: ACC,
+    birEnvironment: 'fake' as const,
+    sandboxOf: null,
+  });
+
+  it('is saved, encrypted, when the sender logs in, and read back by the helper the API uses', async () => {
+    const f = await makeCompany();
+    const c = await ctx.clientFor(company(f.companyId));
+    const session = await c!.client.login();
+    const row = await db.birSession.findUniqueOrThrow({
+      where: { companyId_environment: { companyId: f.companyId, environment: 'fake' } },
+    });
+    expect(row).toMatchObject({ accreditationId: ACC, applicationId: 'app-1' });
+    expect(Buffer.from(row.sessionKeyEnc).includes(Buffer.from(session.sessionKey))).toBe(false);
+    const keys = await findBirSessionKeys(db, ring, {
+      accreditationId: ACC,
+      applicationId: 'app-1',
+    });
+    expect(keys.find((k) => k.companyId === f.companyId)?.sessionKey).toBe(session.sessionKey);
+  });
+
+  it('is not replaced by the connection probe, which has a login of its own', async () => {
+    const f = await makeCompany();
+    const c = await ctx.clientFor(company(f.companyId));
+    const mine = await c!.client.login();
+    const probe = await ctx.probeClient(company(f.companyId));
+    await probe!.login(true);
+    const keys = await findBirSessionKeys(db, ring, {
+      accreditationId: ACC,
+      applicationId: 'app-1',
+    });
+    expect(keys.find((k) => k.companyId === f.companyId)?.sessionKey).toBe(mine.sessionKey);
   });
 });
 

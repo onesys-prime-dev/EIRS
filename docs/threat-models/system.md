@@ -29,7 +29,7 @@ Version 1, 16 December 2026. Review at every step gate; each step adds a threat 
 | S-3 | Forged request from another site | TB-1 | SameSite=Strict + CSRF header + Origin check (AU-6) | B (Step 1; tested) |
 | S-4 | Stolen or guessed API key | TB-1, /v1 | 32-byte secret, stored as HMAC with pepper, constant-time compare, IP allowlist, 90-day life (API-1, API-2) | B (Step 7; `client-api.db.test.ts`) |
 | S-5 | Fake BIR server or man-in-the-middle on BIR traffic | TB-3 → TB-5 | TLS with certificate checks never off (CR-1, lint ban on `rejectUnauthorized: false` and `NODE_TLS_REJECT_UNAUTHORIZED`), the adapter calls only the one configured address and never follows a redirect (INF-6) | B (Step 6; `adapter.test.ts`, lint). Not run against the real BIR |
-| S-6 | Forged BIR callback | TB-5 → TB-3 | Verify BIR's callback signature (scheme to confirm from BIR's guide, S0.10); treat the callback only as a hint and confirm by inquiry | Not applicable yet: the callback is not built; results come by inquiry only (Step 6) |
+| S-6 | Forged BIR callback | TB-5 → TB-3 | Verify BIR's callback signature (scheme to confirm from BIR's guide, S0.10); treat the callback only as a hint and confirm by inquiry | Built 20 Dec 2026, off unless `BIR_CALLBACK=on`: the signature is checked with the BIR session key, every refusal is identical, and a good call only brings the next inquiry forward; no result is taken from it. Tested with the fake BIR calling the real API. The real scheme is unconfirmed (A-8) |
 | S-7 | Staff account takeover (Mode B) | TB-6 | VPN only, named accounts, 2-step, quarterly review (AU-7, INF-2) | P (Step 9) |
 
 ### Tampering

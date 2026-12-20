@@ -273,6 +273,9 @@ Unique: `(company_id, branch_id, doc_type, serial_number)`. Indexes: `(company_i
 
 Unique `(document_type, document_id, trans_class)`, `(eis_unique_id)`. Index `(company_id, status, next_attempt_at)`. Immutable except the bold columns.
 
+### bir_sessions (co)
+The BIR login a company's sender holds now: `(id, company_id, environment, accreditation_id, application_id, session_key_enc VARBINARY(400) encrypted field, expires_at, created_at)`. Unique `(company_id, environment)`, indexed by `(accreditation_id, application_id)`. BIR signs its result callbacks with the session key, so the API needs it to check one; the worker replaces the row at each login. Short-lived (rows are removed a day after they end), secret, never exported, and the application can read, write and delete it. The key-rotation job counts those not yet ended in `lockedByVersion`.
+
 ### bir_credentials (co)
 A new version replaces the old one; the old is kept as `revoked` (never changed or deleted). Unique `(company_id, environment, version)`.
 

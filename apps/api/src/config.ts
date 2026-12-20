@@ -7,6 +7,8 @@ import { loadEnv, repoRoot, requireEnv } from '@eirs/db';
 /** Application settings, read once at start (security-baseline §4 settings table). */
 export interface AppConfig {
   mode: 'A' | 'B';
+  /** BIR's result callback is answered only when this is on (BIR_CALLBACK=on). */
+  birCallback: boolean;
   production: boolean;
   /** Where BIR is reached, for the connection test. */
   bir: BirSettings;
@@ -87,6 +89,7 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   const production = process.env.NODE_ENV === 'production';
   const cfg: AppConfig = {
     mode: process.env.EIRS_MODE === 'B' ? 'B' : 'A',
+    birCallback: process.env.BIR_CALLBACK === 'on',
     production,
     bir: birSettingsFromEnv(),
     birTestCooldownMs: 10_000,

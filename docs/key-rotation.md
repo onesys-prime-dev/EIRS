@@ -41,7 +41,7 @@ The worker job `key-age` (daily) notes the day it first saw the active key versi
 
 ## What a rotation cannot move
 
-BIR keys (`bir_credentials`) and held changes (`pending_changes`) are locked by the database like issued documents. The rotation job counts them in `lockedByVersion`. To move BIR keys to the new key, save them again on the BIR settings screen (a new version is written; the old one is revoked and stays readable with its old key).
+BIR keys (`bir_credentials`) and held changes (`pending_changes`) are locked by the database like issued documents. The rotation job counts them in `lockedByVersion`. BIR login keys (`bir_sessions`) last hours and are replaced at the next login; those not yet ended are counted too, so a retired key can be dropped once the count for it is zero. To move BIR keys to the new key, save them again on the BIR settings screen (a new version is written; the old one is revoked and stays readable with its old key).
 
 ## Not built
 

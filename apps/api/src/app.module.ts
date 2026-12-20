@@ -42,6 +42,8 @@ import { ImportRunner } from './modules/uploads/import-runner.service.js';
 import { UploadsController } from './modules/uploads/uploads.controller.js';
 import { ExportController } from './modules/exports/export.controller.js';
 import { ExportService } from './modules/exports/export.service.js';
+import { BirCallbackController } from './modules/bir/bir-callback.controller.js';
+import { BirCallbackService } from './modules/bir/bir-callback.service.js';
 import { BirController } from './modules/bir/bir.controller.js';
 import { BirSettingsService } from './modules/bir/bir-settings.service.js';
 import { ApprovalsController } from './modules/approvals/approvals.controller.js';
@@ -75,6 +77,7 @@ export const CONTROLLERS = [
   ExportController,
   LicenseController,
   BirController,
+  BirCallbackController,
   ApprovalsController,
   ClientApiController,
 ];
@@ -105,6 +108,7 @@ export class AppModule {
         DocumentsService,
         MemoService,
         BirSettingsService,
+        BirCallbackService,
         ApprovalsService,
         PosSalesService,
         ImportRunner,

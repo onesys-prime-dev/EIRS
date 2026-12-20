@@ -19,7 +19,7 @@ What Step 6 adds: the code that signs each issued document, sends it to BIR, lea
 
 ## Threats and controls
 
-Tests: **W** = `apps/worker/src/bir/bir.db.test.ts`, **A** = `packages/bir-adapter/src/adapter.test.ts`, **API** = `apps/api/src/bir.db.test.ts`, **R** = `apps/api/src/routes.test.ts` (every route has an access rule), **X** = `apps/api/src/exports.db.test.ts` (every table is exported or explained).
+Tests: **W** = `apps/worker/src/bir/bir.db.test.ts`, **A** = `packages/bir-adapter/src/adapter.test.ts`, **API** = `apps/api/src/bir.db.test.ts`, **R** = `apps/api/src/routes.test.ts` (every route has an access rule), **CB** and **CU** as in rows 21 to 24, **X** = `apps/api/src/exports.db.test.ts` (every table is exported or explained).
 
 | # | Threat | Control | Test |
 |---|---|---|---|
@@ -43,6 +43,10 @@ Tests: **W** = `apps/worker/src/bir/bir.db.test.ts`, **A** = `packages/bir-adapt
 | 18 | One company seeing another's alerts, status or documents | Every new table is company-scoped; the list and retry queries run through the company-filtered client | API (`transmissions`, `retry`, `acknowledge`, credentials of another company), X, R |
 | 19 | Records of what was sent altered or deleted | Insert-only apart from the columns that carry the result; a result is written once; triggers refuse changes for the schema owner too | W "cannot be deleted, and their locked columns cannot be changed", "a result is written once…" |
 | 20 | A debit memo or an oversized document sent in a wrong form | BIR's JSON v2.1 has no debit memo and takes 1 to 1,000 lines: both are refused before sending and go to needs action | Not tested separately (the checks are in `documents.ts` and `sender.ts`) |
+| 21 | A forged or replayed callback makes EIRS believe a document is registered or rejected | The callback settles nothing. It only sets the batch's next inquiry to now; the result still comes from BIR's answer to our own question. BIR's signature (an HMAC with the session key, over time, method and path) is checked with a constant-time compare and a 10-minute window. The body is not covered by that signature (A-8), which is why nothing is taken from it | CB (`apps/api/src/bir-callback.db.test.ts`), CU (`packages/bir-adapter/src/callback.test.ts`) |
+| 22 | The callback endpoint as a new public door | Answers 404 unless `BIR_CALLBACK=on`; every refusal (bad signature, wrong key, old time, unknown sender, unreadable body, ended login) is the same 401, so it tells a caller nothing; headers and body are size-limited; 300 calls per address per minute; the only effect of a good call is an update of one company's own batch (matched on the company of the key that verified it, so a callback cannot touch another company's batch) | CB |
+| 23 | The session key at rest, now that the API can read it | Encrypted field (AES-GCM, tied to company, table, column and row), one row per company and environment, replaced at each login, removed a day after it ends, never exported, counted by the key-rotation job. Only the sender saves it, not the connection probe | W (`apps/worker/src/bir/bir.db.test.ts`), CB, `field-key-rotate.db.test.ts` |
+| 24 | The callback used to flood BIR with questions | A good callback moves one batch's inquiry time to now; the worker's pacing (one call per 10 seconds per company in certification) still applies, and a batch settled already is not moved | CB |
 
 ## Residual risks and follow-ups
 

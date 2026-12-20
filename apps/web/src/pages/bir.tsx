@@ -182,6 +182,20 @@ export function BirSettingsPage() {
             <p className="mt-2 text-xs text-slate-500">
               You can switch only when no document is waiting for BIR or needs action.
             </p>
+            <p className="mt-3 text-xs text-slate-600">
+              {data.callback.enabled ? (
+                <>
+                  BIR can tell this server when a result is ready. Give BIR this address:{' '}
+                  <span className="font-mono">{data.callback.url}</span>. Results are still
+                  confirmed with BIR itself, so a missed call only means a short wait.
+                </>
+              ) : (
+                <>
+                  This server asks BIR for results every few seconds. Result calls from BIR are
+                  switched off.
+                </>
+              )}
+            </p>
           </Card>
 
           <Card className="text-sm">

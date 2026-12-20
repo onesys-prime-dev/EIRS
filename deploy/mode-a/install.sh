@@ -229,6 +229,9 @@ API_HOST=0.0.0.0
 API_PORT=3000
 # Nginx is the only program that may say who the caller is.
 TRUST_PROXY=uniquelocal
+# BIR calling us when a result is ready. Off: EIRS asks BIR for every result itself, which is enough.
+# Turn on only after BIR has the address (shown on the BIR settings screen) and the format is confirmed.
+# BIR_CALLBACK=on
 DB_USER=eirs_app
 DB_PASSWORD=$DB_APP_PASSWORD
 FIELD_ENCRYPTION_KEY=$FIELD_KEY

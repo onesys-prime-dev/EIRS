@@ -66,6 +66,7 @@ describe('field-key-rotate', () => {
       invoice: none,
       invoiceDiscountClaim: none,
       birCredential: none,
+      birSession: none,
       pendingChange: none,
       customer: {
         findMany: (args: { where: object; orderBy: object; take: number }) =>
@@ -109,10 +110,41 @@ describe('field-key-rotate', () => {
         passwordEnc: sealed,
         signingKeyEnc: sealed,
       }),
+      birSession: one,
       pendingChange: one,
       $transaction: (work: Parameters<PrismaClient['$transaction']>[0]) => db.$transaction(work),
     } as unknown as PrismaClient;
     const r = await runFieldKeyRotate(stub, after);
     expect(r.lockedByVersion).toEqual({ '1': 3 });
+  });
+
+  it('counts a BIR login key that has not ended and stays on an old key', async () => {
+    const one = { findMany: (): Promise<unknown[]> => Promise.resolve([]) };
+    let served = false;
+    let asked: object | undefined;
+    const stub = {
+      user: one,
+      customer: one,
+      invoiceDraft: one,
+      invoiceDraftClaim: one,
+      webhook: one,
+      invoice: one,
+      invoiceDiscountClaim: one,
+      birCredential: one,
+      birSession: {
+        findMany: (args: { where: object }) => {
+          asked = args.where;
+          if (served) return Promise.resolve([]);
+          served = true;
+          return Promise.resolve([{ id: uuidv7(), sessionKeyEnc: encryptField(before, 'k', ctx) }]);
+        },
+      },
+      pendingChange: one,
+      $transaction: (work: Parameters<PrismaClient['$transaction']>[0]) => db.$transaction(work),
+    } as unknown as PrismaClient;
+    const r = await runFieldKeyRotate(stub, after);
+    expect(r.lockedByVersion).toEqual({ '1': 1 });
+    // Only logins that have not ended are asked for.
+    expect(asked).toMatchObject({ expiresAt: { gt: expect.any(Date) as Date } });
   });
 });

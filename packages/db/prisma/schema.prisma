@@ -949,6 +949,26 @@ model BirCredential {
   @@map("bir_credentials")
 }
 
+/// The BIR login a company's sender holds now: the session key signs BIR's callback, so the API can
+/// check it. One row per company and environment, replaced at each login, short-lived. The key is an
+/// encrypted field. Written by the worker, read by the API (the callback is only a hint, and the
+/// worker still asks BIR for every result).
+model BirSession {
+  id              String         @id @db.Char(36)
+  companyId       String         @map("company_id") @db.Char(36)
+  environment     BirEnvironment
+  /// The EIS Cert Number and application ID BIR puts in its headers, to find the row.
+  accreditationId String         @map("accreditation_id") @db.VarChar(100)
+  applicationId   String         @map("application_id") @db.VarChar(100)
+  sessionKeyEnc   Bytes          @map("session_key_enc") @db.VarBinary(400)
+  expiresAt       DateTime       @map("expires_at") @db.DateTime(3)
+  createdAt       DateTime       @default(now()) @map("created_at") @db.DateTime(3)
+
+  @@unique([companyId, environment])
+  @@index([accreditationId, applicationId])
+  @@map("bir_sessions")
+}
+
 enum BatchStatus {
   submitted
   resolved

@@ -172,6 +172,17 @@ export async function runFieldKeyRotate(db: PrismaClient, ring: KeyRing): Promis
       lock(c.signingKeyEnc);
     },
   );
+  // The BIR login keys last hours; one under a retired key is of use until it ends.
+  await each(
+    (after) =>
+      db.birSession.findMany({
+        where: { id: { gt: after }, expiresAt: { gt: new Date() } },
+        orderBy: { id: 'asc' },
+        take: PAGE,
+        select: { id: true, sessionKeyEnc: true },
+      }),
+    (c) => lock(c.sessionKeyEnc),
+  );
   await each(
     (after) =>
       db.pendingChange.findMany({

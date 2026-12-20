@@ -7,6 +7,12 @@ export {
   type InquiryResult,
   type SubmitReceipt,
 } from './client.js';
+export {
+  CALLBACK_PATHS,
+  verifyCallback,
+  type CallbackCheck,
+  type CallbackRequest,
+} from './callback.js';
 export { BirError, classifyRequestError, classifyResultCode, type Action } from './errors.js';
 export { loadSigningKey, signDocument } from './jws.js';
 export {
@@ -22,6 +28,7 @@ export {
   MAX_LINES_PER_DOC,
   aesDecrypt,
   aesEncrypt,
+  hmacHeader,
   newSubmitId,
   parsePhDatetime,
   phDatetime,

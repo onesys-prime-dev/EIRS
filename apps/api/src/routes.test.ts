@@ -38,6 +38,8 @@ describe('routes', () => {
       [
         'GET /api/health',
         'GET /api/version',
+        'PUT /api/receive_invoice_result',
+        'PUT /api/v1/receive_invoice_result',
         'GET /v1/openapi.json',
         'POST /api/auth/invite/accept',
         'POST /api/auth/login',

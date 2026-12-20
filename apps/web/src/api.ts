@@ -631,6 +631,7 @@ export interface BirSettingsInfo {
   environment: BirEnvironment;
   eisCertNumber: string | null;
   sandbox: boolean;
+  callback: { enabled: boolean; url: string };
   allowedEnvironments: BirEnvironment[];
   credentials: BirCredentialInfo[];
 }
