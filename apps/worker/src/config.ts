@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createPrivateKey, createPublicKey, type KeyObject } from 'node:crypto';
 import { isAbsolute, resolve } from 'node:path';
-import { KeyRing } from '@eirs/crypto';
+import { keyRingFromEnv, type KeyRing } from '@eirs/crypto';
 import { loadEnv, repoRoot, requireEnv } from '@eirs/db';
 import { parseCertFiles, type CertFile } from './jobs/cert-check.js';
 import { birSettingsFromEnv, type BirSettings } from '@eirs/bir-adapter';
@@ -62,10 +62,7 @@ export function loadWorkerConfig(): WorkerConfig {
     bir: birSettingsFromEnv(),
     database: process.env.DB_TARGET === 'test' ? process.env.DB_TEST_NAME : process.env.DB_NAME,
     mode,
-    fieldKeys: KeyRing.fromEnv(
-      process.env.FIELD_ENCRYPTION_KEYS ?? process.env.FIELD_ENCRYPTION_KEY,
-      process.env.FIELD_ENCRYPTION_ACTIVE,
-    ),
+    fieldKeys: keyRingFromEnv(process.env),
     anchorDir: fromRepo(process.env.AUDIT_ANCHOR_DIR ?? './var/anchors'),
     anchorKey: loadAnchorKey(
       fromRepo(requireEnv('AUDIT_ANCHOR_KEY_FILE')),

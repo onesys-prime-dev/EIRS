@@ -8,7 +8,8 @@
     "dev": "tsx watch --conditions=@eirs/source src/main.ts",
     "start": "node dist/main.js",
     "bootstrap": "tsx --conditions=@eirs/source scripts/bootstrap.ts",
-    "support-session": "tsx --conditions=@eirs/source scripts/support-session.ts"
+    "support-session": "tsx --conditions=@eirs/source scripts/support-session.ts",
+    "field-keys": "tsx --conditions=@eirs/source scripts/field-keys.ts"
   },
   "dependencies": {
     "@eirs/bir-adapter": "workspace:*",

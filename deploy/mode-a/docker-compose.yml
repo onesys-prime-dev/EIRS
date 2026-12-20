@@ -84,6 +84,9 @@ services:
       - anchors:/data/anchors
       - ./secrets/db-tls/ca.pem:/run/eirs/db-ca.pem:ro
       - ./secrets/audit-anchor.pem:/run/eirs/audit-anchor.pem:ro
+      # With a master key (docs/key-rotation.md, "Master key"): add the file here and in the api, and
+      # set FIELD_MASTER_KEY_FILE=/run/eirs/field-master.key in common.env.
+      # - ./secrets/field-master.key:/run/eirs/field-master.key:ro
       # Public certificates only, so the worker can warn before they end.
       - ./secrets/db-tls/server-cert.pem:/run/eirs/db-cert.pem:ro
       - ./secrets/tls/server.crt:/run/eirs/web-cert.pem:ro

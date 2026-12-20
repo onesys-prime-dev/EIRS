@@ -236,6 +236,7 @@ Each step lists build tasks, security tasks, tests, the gate and the Annex A evi
 | S7.5 | Signed webhooks with resends; address checks against private networks (Mode B) | SEC-API-6, API-7 |
 | S7.6 | File upload (Excel, CSV) with limits and a result file | SEC-IN-2 |
 | S7.7 | Field-encryption key rotation procedure; secrets store in staging | SEC-KM-1, KM-2, CR-2 |
+| S7.7a | Master key that wraps the data keys (opt-in, `field-keys` script), key-age reminder, BIR keys counted by the rotation job (built; installer does not turn it on) | SEC-KM-2 |
 | S7.8 | OpenAPI guide with examples | No real keys in examples |
 | S7.9 | Hardening pass: headers, rate limits on every endpoint, error messages without internal detail | SEC-WEB |
 | S7.10 | **Internal penetration test** of the web app and API on staging (OWASP Testing Guide; OWASP API Top 10) | Fix all high and critical before Step 8 |

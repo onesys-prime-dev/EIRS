@@ -11,7 +11,9 @@ import {
   fieldKeyVersion,
   normalizeTin,
   parseApiKey,
+  unwrapDataKey,
   verifyApiKeySecret,
+  wrapDataKey,
 } from './index.js';
 
 const ctx = { companyId: 'c1', table: 'customers', column: 'tin', rowId: 'r1' };
@@ -108,5 +110,36 @@ describe('API keys', () => {
   it('rejects malformed keys', () => {
     expect(parseApiKey('eirs_prod_abc_def')).toBeNull();
     expect(parseApiKey('')).toBeNull();
+  });
+});
+
+describe('master key (KM-2)', () => {
+  const master = randomBytes(32);
+  const data = randomBytes(32);
+
+  it('wraps a data key and gets it back', () => {
+    const w = wrapDataKey(master, 2, data);
+    expect(w.startsWith('w1.')).toBe(true);
+    expect(w).not.toContain(data.toString('base64'));
+    expect(unwrapDataKey(master, 2, w).equals(data)).toBe(true);
+  });
+
+  it('does not unwrap with another master key, or under another version number', () => {
+    const w = wrapDataKey(master, 2, data);
+    expect(() => unwrapDataKey(randomBytes(32), 2, w)).toThrow(/cannot be unwrapped/);
+    expect(() => unwrapDataKey(master, 3, w)).toThrow(/cannot be unwrapped/);
+    expect(() => unwrapDataKey(master, 2, w.slice(0, -4))).toThrow();
+  });
+
+  it('builds a ring from wrapped keys, and refuses plain keys once a master key is set', () => {
+    const k1 = randomBytes(32);
+    const list = `1:${wrapDataKey(master, 1, k1)},2:${wrapDataKey(master, 2, data)}`;
+    const r = KeyRing.fromEnv(list, '2', master);
+    expect(r.active).toBe(2);
+    const enc = encryptField(r, 'secret', ctx);
+    expect(decryptField(KeyRing.fromEnv(list, '2', master), enc, ctx)).toBe('secret');
+    expect(() => KeyRing.fromEnv(`1:${k1.toString('base64')}`, '1', master)).toThrow(/not wrapped/);
+    expect(() => KeyRing.fromEnv(list, '2')).toThrow(/no master key/);
+    expect(() => KeyRing.fromEnv(list, '2', randomBytes(32))).toThrow(/cannot be unwrapped/);
   });
 });

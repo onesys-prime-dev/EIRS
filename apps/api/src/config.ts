@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { birSettingsFromEnv, type BirSettings } from '@eirs/bir-adapter';
-import { KeyRing } from '@eirs/crypto';
+import { keyRingFromEnv, type KeyRing } from '@eirs/crypto';
 import { loadEnv, repoRoot, requireEnv } from '@eirs/db';
 
 /** Application settings, read once at start (security-baseline §4 settings table). */
@@ -96,12 +96,7 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     trustProxy: process.env.TRUST_PROXY ?? 'loopback',
     appOrigin: process.env.APP_ORIGIN ?? `http://localhost:${process.env.WEB_PORT ?? 5173}`,
     // Keys given by the caller (tests) are not read from the environment.
-    fieldKeys:
-      overrides.fieldKeys ??
-      KeyRing.fromEnv(
-        process.env.FIELD_ENCRYPTION_KEYS ?? process.env.FIELD_ENCRYPTION_KEY,
-        process.env.FIELD_ENCRYPTION_ACTIVE,
-      ),
+    fieldKeys: overrides.fieldKeys ?? keyRingFromEnv(process.env),
     blindIndexKey: overrides.blindIndexKey ?? key32('BLIND_INDEX_KEY'),
     pepper: overrides.pepper ?? key32('API_KEY_PEPPER'),
     sessionIdleMs: 15 * 60_000,

@@ -65,6 +65,8 @@ describe('field-key-rotate', () => {
       webhook: none,
       invoice: none,
       invoiceDiscountClaim: none,
+      birCredential: none,
+      pendingChange: none,
       customer: {
         findMany: (args: { where: object; orderBy: object; take: number }) =>
           db.customer.findMany({ ...args, where: { AND: [args.where, { companyId }] } }),
@@ -80,5 +82,37 @@ describe('field-key-rotate', () => {
     expect(fieldKeyVersion(row.tinEnc!)).toBe(2);
     expect(decryptField(after, row.tinEnc!, ctx)).toBe('123456789');
     expect((await runFieldKeyRotate(only, after)).rotated).toEqual({});
+  });
+
+  it('counts BIR keys and held changes that stay on an old key', async () => {
+    const sealed = encryptField(before, 'x', ctx);
+    const one = { findMany: (): Promise<unknown[]> => Promise.resolve([]) };
+    let served = false;
+    const once = (row: object) => ({
+      findMany: () => {
+        if (served) return Promise.resolve([]);
+        served = true;
+        return Promise.resolve([row]);
+      },
+    });
+    const stub = {
+      user: one,
+      customer: one,
+      invoiceDraft: one,
+      invoiceDraftClaim: one,
+      webhook: one,
+      invoice: one,
+      invoiceDiscountClaim: one,
+      birCredential: once({
+        id: uuidv7(),
+        appKeyEnc: sealed,
+        passwordEnc: sealed,
+        signingKeyEnc: sealed,
+      }),
+      pendingChange: one,
+      $transaction: (work: Parameters<PrismaClient['$transaction']>[0]) => db.$transaction(work),
+    } as unknown as PrismaClient;
+    const r = await runFieldKeyRotate(stub, after);
+    expect(r.lockedByVersion).toEqual({ '1': 3 });
   });
 });

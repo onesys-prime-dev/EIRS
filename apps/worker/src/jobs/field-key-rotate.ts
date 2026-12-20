@@ -158,6 +158,31 @@ export async function runFieldKeyRotate(db: PrismaClient, ring: KeyRing): Promis
     },
   );
 
+  // BIR keys are written once per version (the database locks them); a new version made by saving
+  // the keys again is what moves them to the active key. Held changes are short-lived.
+  await each(
+    (after) =>
+      db.birCredential.findMany({
+        ...page(after),
+        select: { id: true, appKeyEnc: true, passwordEnc: true, signingKeyEnc: true },
+      }),
+    (c) => {
+      lock(c.appKeyEnc);
+      lock(c.passwordEnc);
+      lock(c.signingKeyEnc);
+    },
+  );
+  await each(
+    (after) =>
+      db.pendingChange.findMany({
+        where: { id: { gt: after }, status: 'pending' },
+        orderBy: { id: 'asc' },
+        take: PAGE,
+        select: { id: true, payloadEnc: true },
+      }),
+    (c) => lock(c.payloadEnc),
+  );
+
   const result = { activeVersion: ring.active, rotated, lockedByVersion };
   await db.$transaction((tx) =>
     appendAudit(tx, {

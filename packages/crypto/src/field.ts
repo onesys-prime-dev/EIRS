@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 
 /**
  * Field encryption (SEC-CR-2): AES-256-GCM, random 96-bit nonce per value, key version stored with
@@ -41,17 +42,27 @@ export class KeyRing {
 
   /**
    * Parses "1:<base64>,2:<base64>" (FIELD_ENCRYPTION_KEYS) or a single base64 key (version 1).
+   * With a master key (SEC-KM-2) every entry must be a wrapped key, "2:w1.<text>": the data keys
+   * in the settings are then useless without the master key, which is kept apart from them.
    */
-  static fromEnv(value: string | undefined, active?: string): KeyRing {
+  static fromEnv(value: string | undefined, active?: string, master?: Buffer): KeyRing {
     if (!value) throw new Error('Field encryption key is not set');
     const map = new Map<number, Buffer<ArrayBuffer>>();
-    if (!value.includes(':')) {
-      map.set(1, Buffer.from(value, 'base64'));
-    } else {
-      for (const part of value.split(',')) {
-        const [v, k] = part.split(':');
-        map.set(Number(v), Buffer.from(k ?? '', 'base64'));
+    const entries = value.includes(':')
+      ? value.split(',').map((part) => {
+          const i = part.indexOf(':');
+          return [Number(part.slice(0, i)), part.slice(i + 1)] as const;
+        })
+      : ([[1, value]] as const);
+    for (const [v, k] of entries) {
+      const wrapped = k.startsWith(WRAPPED_PREFIX);
+      if (master && !wrapped) {
+        throw new Error(`Field key ${v} is not wrapped, but a master key is set. Wrap it first.`);
       }
+      if (!master && wrapped) {
+        throw new Error(`Field key ${v} is wrapped, but there is no master key.`);
+      }
+      map.set(v, master ? unwrapDataKey(master, v, k) : Buffer.from(k, 'base64'));
     }
     const act = active ? Number(active) : Math.max(...map.keys());
     return new KeyRing(map, act);
@@ -108,4 +119,62 @@ export function decryptField(ring: KeyRing, stored: Uint8Array, ctx: FieldContex
 /** Key version a stored value was encrypted with (for the re-encryption job, KM-2). */
 export function fieldKeyVersion(stored: Uint8Array): number {
   return Buffer.from(stored).readUInt16BE(1);
+}
+
+// ---- master key (SEC-KM-2) --------------------------------------------------------------------
+
+const WRAPPED_PREFIX = 'w1.';
+
+function checkMaster(master: Buffer): void {
+  if (master.length !== 32) throw new RangeError('The master key must be 32 bytes');
+}
+
+/** "w1." + base64url(nonce 12, encrypted key, tag 16). The version is bound as additional data. */
+export function wrapDataKey(master: Buffer, version: number, key: Buffer): string {
+  checkMaster(master);
+  if (key.length !== 32) throw new RangeError('A data key must be 32 bytes');
+  const nonce = randomBytes(NONCE_LEN);
+  const cipher = createCipheriv('aes-256-gcm', master, nonce, { authTagLength: TAG_LEN });
+  cipher.setAAD(Buffer.from(`eirs-data-key|${version}`, 'utf8'));
+  const ct = Buffer.concat([cipher.update(key), cipher.final()]);
+  return WRAPPED_PREFIX + Buffer.concat([nonce, ct, cipher.getAuthTag()]).toString('base64url');
+}
+
+export function unwrapDataKey(
+  master: Buffer,
+  version: number,
+  wrapped: string,
+): Buffer<ArrayBuffer> {
+  checkMaster(master);
+  const buf = Buffer.from(wrapped.slice(WRAPPED_PREFIX.length), 'base64url');
+  if (buf.length !== NONCE_LEN + 32 + TAG_LEN) throw new Error(`Field key ${version} is damaged`);
+  const decipher = createDecipheriv('aes-256-gcm', master, buf.subarray(0, NONCE_LEN), {
+    authTagLength: TAG_LEN,
+  });
+  decipher.setAAD(Buffer.from(`eirs-data-key|${version}`, 'utf8'));
+  decipher.setAuthTag(buf.subarray(buf.length - TAG_LEN));
+  try {
+    return Buffer.concat([
+      decipher.update(buf.subarray(NONCE_LEN, buf.length - TAG_LEN)),
+      decipher.final(),
+    ]);
+  } catch {
+    // Wrong master key, or a key copied under another version number.
+    throw new Error(`Field key ${version} cannot be unwrapped with this master key`);
+  }
+}
+
+/**
+ * The key ring from the server's settings: FIELD_ENCRYPTION_KEYS (or the older FIELD_ENCRYPTION_KEY),
+ * FIELD_ENCRYPTION_ACTIVE and, when used, the master key as a file (FIELD_MASTER_KEY_FILE, base64).
+ */
+export function keyRingFromEnv(env: NodeJS.ProcessEnv): KeyRing {
+  const file = env.FIELD_MASTER_KEY_FILE;
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- path from the operator's settings
+  const master = file ? Buffer.from(readFileSync(file, 'utf8').trim(), 'base64') : undefined;
+  return KeyRing.fromEnv(
+    env.FIELD_ENCRYPTION_KEYS ?? env.FIELD_ENCRYPTION_KEY,
+    env.FIELD_ENCRYPTION_ACTIVE,
+    master,
+  );
 }

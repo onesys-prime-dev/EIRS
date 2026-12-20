@@ -10,6 +10,7 @@ import { runAuditVerify, type ChainProblem } from './audit-verify.js';
 import { resolveAlerts } from '../bir/alerts.js';
 import { raiseBackupAlerts, runBackupCheck } from './backup-check.js';
 import { runCertCheck } from './cert-check.js';
+import { runKeyAge } from './key-age.js';
 import { runCleanup } from './cleanup.js';
 import { runFieldKeyRotate } from './field-key-rotate.js';
 import { runLicenseCheck } from './license-check.js';
@@ -24,6 +25,7 @@ export type JobName =
   | 'license-check'
   | 'backup-check'
   | 'cert-check'
+  | 'key-age'
   | 'bir-send'
   | 'bir-result'
   | 'bir-health'
@@ -106,6 +108,11 @@ export async function runJob(name: JobName, db: PrismaClient, cfg: WorkerConfig)
         { job: name, certificates: r.map((x) => [x.name, x.state, x.daysLeft]) },
         'job done',
       );
+      return;
+    }
+    case 'key-age': {
+      const r = await runKeyAge(db, cfg.fieldKeys);
+      logger.info({ job: name, ...r }, 'job done');
       return;
     }
     case 'bir-send': {

@@ -459,6 +459,7 @@ An invoice's transmission status shown on screen is the **least advanced** of it
 | `audit-verify` | Daily 01:30 PHT; on demand | Recompute chains; alert SEV-1 on mismatch |
 | `field-key-rotate` | By hand after adding a key version ([key-rotation.md](key-rotation.md)) | Re-encrypt fields that may change to the newest key version |
 | `license-check` | Daily (Mode A) | Section 11.2 |
+| `key-age` | Daily 03:10 PHT | Note the day the active field-encryption key was first seen; SEV-3 alert (`key_age`) a year later, cleared by a newer key version |
 | `cert-check` | Daily 03:00 PHT | Read the certificate files named in `CERT_CHECK_FILES` (`name=path,...`); SEV-3 alert 30 days before the end date, SEV-2 at 7 days or after; resolved when all are fine |
 | `backup-check` | Hourly (Mode A, `BACKUP_CHECK=on`) | Read the backup report; raise a SEV-2 alert and log an error (`backup_problem`) if a change log is older than 15 minutes, or a dump or documents copy older than 26 hours, or a run failed |
 | `cleanup` | Hourly | Expired sessions, tokens, generated files past expiry, old import files |

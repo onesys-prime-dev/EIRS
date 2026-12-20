@@ -48,6 +48,11 @@ const scheduler = new Scheduler(
       run: () => runJob('cert-check', db, cfg),
     },
     {
+      name: 'key-age',
+      next: (n) => nextDailyPht(3, 10, n),
+      run: () => runJob('key-age', db, cfg),
+    },
+    {
       name: 'bir-send',
       next: (n) => new Date(n.getTime() + 10_000),
       run: () => runJob('bir-send', db, cfg),
