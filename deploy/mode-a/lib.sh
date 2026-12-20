@@ -121,6 +121,19 @@ wait_for_api() {
   return 1
 }
 
+# Stops if the database is not running with the settings in mysql.cnf. A file the database cannot read
+# is ignored without any error, and the server then runs with its own certificate and no TLS rule.
+check_database_settings() {
+  local v='' i
+  for i in $(seq 1 20); do
+    v=$(compose exec -T db sh -c 'MYSQL_PWD=$(cat /run/eirs/db-root-password) mysql -uroot -N -B -e "SELECT @@require_secure_transport, @@log_bin, @@local_infile"' 2>/dev/null | tr -d '\r') || v=''
+    [ -z "$v" ] || break
+    sleep 3
+  done
+  [ "$v" = "1	1	0" ] || die "The database is not using EIRS's settings (TLS required, binary log on, local files off; found: ${v:-nothing}). Check mysql.cnf is readable and see: ./ctl.sh logs db"
+  log "Database settings checked (TLS required, binary log on)"
+}
+
 # Database set-up that is safe to repeat: users, schema, rights, reference data.
 prepare_database() {
   log "Setting up the database (users, tables, rights, reference data)"

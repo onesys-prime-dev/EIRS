@@ -55,7 +55,10 @@ services:
       - /tmp
       - /var/run/mysqld
     healthcheck:
-      test: ['CMD', 'mysqladmin', 'ping', '-h', 'localhost']
+      # Over the network port, not the socket: while the image sets itself up on first start, a temporary
+      # server answers on the socket only, and a socket check would call the database ready too early.
+      # "Host not allowed" is an answer too, so it counts as alive.
+      test: ['CMD', 'mysqladmin', 'ping', '-h', '127.0.0.1', '--silent']
       interval: 10s
       timeout: 5s
       retries: 12

@@ -3,11 +3,11 @@
 For: our installers and operations staff. The client's own duties are in
 [the client security guide](../../docs/onboarding/client-security-guide.md).
 
-Status: **written, not yet run.** There is no Docker on the development PC, so the images, the
-compose file, the Nginx and MySQL settings and the release workflow have not been started anywhere.
-Only the secret-making step (`--secrets-only`) and the screens' security headers were tested (see
-[the Step 8 threat model](../../docs/threat-models/step-8.md)). Do the first install on a spare
-server and fix what it shows before a client's.
+Status: **run on Docker Desktop on 2026-12-20, not yet on a real server.** The images were built, the
+installer, update, roll-back, backup and restore were run and five faults were fixed (see "Checked on
+Docker" in [the Step 8 threat model](../../docs/threat-models/step-8.md)). Not yet run: the real
+signature checks (cosign) and the release workflow. Do the first install on a spare server and fix
+what it shows before a client's.
 
 ## What runs
 

@@ -48,6 +48,7 @@ rollback() {
   cp "$DIR/previous/images.env" "$DIR/images.env"
   cp "$DIR/previous/docker-compose.yml" "$DIR/previous/mysql.cnf" "$DIR/previous/nginx.conf" "$DIR/"
   [ ! -f "$DIR/previous/images.env.sigstore.json" ] || cp "$DIR/previous/images.env.sigstore.json" "$DIR/"
+  chmod 0644 "$DIR/mysql.cnf"
   compose up -d --wait || true
   warn "Rolled back to ${OLD_VERSION:-the previous release}. If the database was changed in a way the old release cannot use, restore from the backup taken just now (docs/backup-and-restore.md)."
 }
@@ -60,11 +61,12 @@ for f in docker-compose.yml mysql.cnf nginx.conf.template lib.sh install.sh upda
   [ ! -f "$REL/$f" ] || replace_file "$REL/$f" "$DIR/$f"
 done
 chmod 700 "$DIR"/*.sh
+chmod 0644 "$DIR/mysql.cnf"
 cp "$REL/images.env" "$DIR/images.env"
 cp "$REL/images.env.sigstore.json" "$DIR/images.env.sigstore.json"
 render_nginx "$DIR/nginx.conf.template" "$(setting "$DIR/.env" EIRS_HOST)" "$DIR/nginx.conf"
 
-if ! { compose pull && compose up -d --wait db && prepare_database; }; then
+if ! { compose pull && compose up -d --wait db && check_database_settings && prepare_database; }; then
   rollback
   die "Update failed before the programs were restarted."
 fi

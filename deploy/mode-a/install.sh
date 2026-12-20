@@ -119,6 +119,9 @@ if [ "$DIR" != "$HERE" ]; then
   done
   chmod 700 "$DIR"/*.sh
 fi
+# The database runs as its own user inside the container and must be able to read this file (nothing
+# secret in it). With umask 077 it would be root-only, and MySQL would silently ignore it.
+chmod 0644 "$DIR/mysql.cnf"
 [ ! -f "$HERE/images.env" ] || cp "$HERE/images.env" "$DIR/images.env"
 [ ! -f "$HERE/images.env.sigstore.json" ] || cp "$HERE/images.env.sigstore.json" "$DIR/images.env.sigstore.json"
 [ -f "$DIR/images.env" ] || printf '# replaced by the release bundle\n' > "$DIR/images.env"
@@ -296,6 +299,7 @@ log "Pulling the images"
 compose pull
 log "Starting the database"
 compose up -d --wait db
+check_database_settings
 prepare_database
 log "Starting EIRS"
 compose up -d --wait

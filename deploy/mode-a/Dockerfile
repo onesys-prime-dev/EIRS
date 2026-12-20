@@ -12,10 +12,14 @@ FROM mysql:8.4@sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b13
 # ---------------------------------------------------------------- build: compile everything once
 FROM node-base AS build
 ENV CI=true
-RUN npm install --global --ignore-scripts pnpm@12.11.2
+# pnpm's own install step puts its real program in place of a launcher script; with scripts off, the
+# launcher cannot start pnpm from inside pnpm ("Exec format error"). Pinned version, build stage only.
+RUN npm install --global pnpm@12.11.2
 WORKDIR /src
 COPY . .
-RUN pnpm install --frozen-lockfile
+# "prisma generate" runs during install and its configuration insists on database settings, though
+# it never connects. These placeholders are on this one command only, so they are not in the image.
+RUN DB_NAME=build DB_MIGRATOR_USER=build DB_MIGRATOR_PASSWORD=build pnpm install --frozen-lockfile
 RUN pnpm build
 # Our licence public key (public, not secret) is built into the images, so a client cannot swap it.
 ARG LICENSE_PUBLIC_KEY_B64
@@ -70,11 +74,16 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
 CMD ["nginx", "-g", "daemon off;"]
 
 # ---------------------------------------------------------------- MySQL programs (backup and restore)
-# The server image carries mysqldump, mysqlbinlog and mysql of exactly the server's version.
+# The server image has mysql and mysqldump but not mysqlbinlog, and its own client package conflicts
+# with the server's files. This image does not need a server, so the server package is taken out and
+# the full client package of the same release (8.4) is put in: mysql, mysqldump and mysqlbinlog.
+# libatomic is a library the Node program (copied in below from the Debian image) needs.
 FROM mysql-base AS mysql-tools
 USER root
-RUN command -v mysqldump && command -v mysqlbinlog && command -v mysql \
- || (microdnf install -y mysql-community-client && microdnf clean all) \
+RUN rpm -e --nodeps mysql-community-server-minimal \
+ && microdnf module enable -y mysql:8.4 \
+ && microdnf install -y --nodocs mysql libatomic \
+ && microdnf clean all \
  && command -v mysqldump && command -v mysqlbinlog && command -v mysql
 
 # ---------------------------------------------------------------- backup: scheduler and restore tool
@@ -99,7 +108,8 @@ CMD ["schedule"]
 # The whole workspace with its development tools. Not a service: `docker compose run --rm tools ...`
 # for database set-up, migrations, grants, reference data and creating a client's first company.
 FROM build AS tools
-ENV NODE_ENV=production HOME=/tmp
+# pnpm's "are the dependencies installed" check would try to write to the read-only file system.
+ENV NODE_ENV=production HOME=/tmp pnpm_config_verify_deps_before_run=false
 USER node
 WORKDIR /src
 CMD ["pnpm", "--version"]
