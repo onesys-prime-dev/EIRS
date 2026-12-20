@@ -71,13 +71,13 @@ Local development on Windows with Laragon. Made-up data only: production data is
     ```
 
     `pnpm --filter @eirs/worker dev` runs them on their schedule (00:30 and 01:30 Philippine time, clean-up hourly).
-11. Run `pnpm dev`: it starts the API (port 3000), the worker and the screens (port 5173). Open http://localhost:5173, open the invite link from step 9, set a password, then sign in and set up the authenticator. If another project's dev server already uses port 5173, stop it first: the screens must run on http://localhost:5173, the origin the API accepts.
+11. Run `pnpm dev`: it starts the API (port 3000), the worker and the screens (port `WEB_PORT` from `.env`, 5173 unless you change it; change it if another program uses 5173). Open that address, for example http://localhost:5173, open the invite link from step 9, set a password, then sign in and set up the authenticator. If another project's dev server already uses port 5173, stop it first: the screens must run on http://localhost:5173, the origin the API accepts.
 
 ## Local addresses
 
 | What | Address |
 |---|---|
-| Screens | http://localhost:5173 (sends /api to the API) |
+| Screens | http://localhost:5173, or whatever `WEB_PORT` says in `.env` (sends /api to the API) |
 | API | http://localhost:3000 |
 | Fake BIR | http://localhost:4000 |
 | Mailpit inbox | http://localhost:8025 |
