@@ -139,7 +139,7 @@ export function DashboardPage() {
                 <Tile
                   label="Waiting for BIR"
                   value={String(d.documents.waiting)}
-                  note="Sending is not built yet"
+                  note="Sent to BIR automatically"
                 />
                 <Tile label="Failed sends" value={String(d.documents.failed)} />
               </>

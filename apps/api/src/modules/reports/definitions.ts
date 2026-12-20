@@ -467,7 +467,9 @@ const transmissions: ReportDef = {
     text('receivedAt', 'Received', 1.1),
     text('registeredAt', 'Accepted', 1.1),
   ],
-  notes: ['Sending to BIR is not built yet, so every document is still waiting.'],
+  notes: [
+    'Documents are sent to BIR automatically; "Accepted" is the date BIR registered the document.',
+  ],
   async load(c, p) {
     const rows = await c.db.eisDocument.findMany({
       where: { createdAt: range(p) },
