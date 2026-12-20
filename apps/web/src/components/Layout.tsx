@@ -3,6 +3,7 @@ import { NavLink, Outlet, useNavigate } from 'react-router';
 import { errorText, post } from '../api';
 import { useCan, useMe, useResetCache, useVersion } from '../session';
 import { BirBadge } from '../pages/bir';
+import { Sidebar } from './Sidebar';
 import { Button, Dialog } from './ui';
 
 const ROLE_NAMES: Record<string, string> = {
@@ -14,20 +15,6 @@ const ROLE_NAMES: Record<string, string> = {
 
 export function roleName(code: string | null | undefined): string {
   return code ? (ROLE_NAMES[code] ?? code) : '—';
-}
-
-function NavItem({ to, children }: { to: string; children: string }) {
-  return (
-    <NavLink
-      to={to}
-      end
-      className={({ isActive }) =>
-        `block rounded px-3 py-2 text-sm ${isActive ? 'bg-blue-50 font-medium text-blue-800' : 'text-slate-700 hover:bg-slate-100'}`
-      }
-    >
-      {children}
-    </NavLink>
-  );
 }
 
 const LICENCE_STATUS = {
@@ -158,44 +145,12 @@ export function Layout() {
         </Button>
       </header>
       <div className="flex flex-1">
-        <nav aria-label="Main" className="w-56 shrink-0 border-r border-slate-200 bg-white p-3">
-          <NavItem to="/">Home</NavItem>
-          {can('invoice.view') && <NavItem to="/invoices">Invoices</NavItem>}
-          {can('invoice.view') && <NavItem to="/memos">Credit memos</NavItem>}
-          {can('invoice.replace_manual') && <NavItem to="/replacements">Replacements</NavItem>}
-          {can('sales.view') && <NavItem to="/sales">Sales</NavItem>}
-          {can('report.view') && <NavItem to="/reports">Reports</NavItem>}
-          {can('upload.create') && <NavItem to="/uploads">Upload sales</NavItem>}
-          {can('customer.view') && <NavItem to="/customers">Customers</NavItem>}
-          {can('product.view') && <NavItem to="/products">Products</NavItem>}
-          {can('transmission.view') && <NavItem to="/transmissions">BIR transmissions</NavItem>}
-          {can('audit.view') && <NavItem to="/audit">Audit trail</NavItem>}
-          {can('company.view') && (
-            <>
-              <p className="mt-4 mb-1 px-3 text-xs font-semibold text-slate-500 uppercase">
-                Settings
-              </p>
-              <NavItem to="/settings/company">Company</NavItem>
-              <NavItem to="/settings/branches">Branches</NavItem>
-              <NavItem to="/settings/series">Number series</NavItem>
-            </>
-          )}
-          {can('tax.view') && <NavItem to="/settings/tax">Tax</NavItem>}
-          {can('user.view') && <NavItem to="/settings/users">Users and roles</NavItem>}
-          {can('bir.manage') && <NavItem to="/settings/bir">BIR connection</NavItem>}
-          {can('invoice.view') && <NavItem to="/approvals">Approvals</NavItem>}
-          {can('apikey.manage') && <NavItem to="/settings/api">API keys</NavItem>}
-          {can('webhook.manage') && <NavItem to="/settings/webhooks">Webhooks</NavItem>}
-          {can('export.full') && <NavItem to="/settings/export">Data export</NavItem>}
-          {can('license.manage') && data.license && (
-            <NavItem to="/settings/license">Licence</NavItem>
-          )}
-        </nav>
+        <Sidebar />
         <main className="min-w-0 flex-1 p-6">
           <Outlet />
         </main>
       </div>
-      <footer className="border-t border-slate-200 bg-white px-4 py-2 text-xs text-slate-500">
+      <footer className="border-t border-slate-200 bg-white px-4 py-2 pb-16 text-xs text-slate-500 md:pb-2">
         <VersionLine />
       </footer>
       <AboutDialog open={about} onClose={() => setAbout(false)} />
