@@ -77,15 +77,34 @@ export class AuthGuard implements CanActivate {
       roleCode: null,
       branchId: null,
       permissions: new Set(),
+      platform: null,
+      supportGrantId: null,
     };
+    if (user.isPlatformStaff && this.cfg.mode === 'B' && user.platformRoleId) {
+      c.auth.platform = await this.access.platformRole(user.platformRoleId);
+    }
 
     if (!SAFE_METHODS.has(req.method)) this.checkCsrf(req, session.csrfSecret);
     if (rule.kind === 'partial') return true;
     if (!session.mfaPassed) throw new AppError('AUTH_MFA_REQUIRED');
 
+    // Our staff: Mode B only, a platform permission, no company needed (step-up for the heavy ones).
+    if (rule.kind === 'platform') {
+      if (this.cfg.mode !== 'B') throw new AppError('NOT_FOUND');
+      if (!c.auth.platform?.permissions.has(rule.permission)) {
+        throw new AppError('PERMISSION_DENIED');
+      }
+      if (rule.stepUp) {
+        const at = session.stepUpAt?.getTime() ?? 0;
+        if (Date.now() - at > this.cfg.stepUpMs) throw new AppError('AUTH_STEP_UP_REQUIRED');
+      }
+      return true;
+    }
+
     if (session.activeCompanyId) {
-      const m = await this.access.membership(user.id, session.activeCompanyId);
+      const m = await this.access.membership(user.id, session.activeCompanyId, { viaGrant: true });
       if (m) {
+        c.auth.supportGrantId = m.supportGrantId ?? null;
         c.auth.companyId = m.companyId;
         c.auth.roleCode = m.roleCode;
         c.auth.branchId = m.branchId;

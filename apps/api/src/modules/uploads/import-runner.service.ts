@@ -111,6 +111,8 @@ export class ImportRunner implements OnApplicationBootstrap, OnApplicationShutdo
         roleCode: m.roleCode,
         branchId: m.branchId,
         permissions: m.permissions,
+        platform: null,
+        supportGrantId: null,
       },
     };
   }

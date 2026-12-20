@@ -197,6 +197,8 @@ export interface AuditItem {
   actorType: string;
   actorName: string;
   roleCode: string | null;
+  /** Set when our own staff did this under an approved support grant. */
+  supportGrantId: string | null;
   ip: string | null;
   module: string;
   action: string;

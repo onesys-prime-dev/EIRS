@@ -156,9 +156,25 @@ Session cookie + CSRF header on changes. All responses `Cache-Control: no-store`
 | GET | `/api/version` | public | Name, version, release (item 10). (Earlier drafts called it `/api/system/version`) |
 | GET | `/api/health` | public | No details. Used by the container health checks and the installer. There is no separate `/ready` |
 
-### Platform (Mode B, `/api/platform`) — **not built yet (Step 9)**
-No route uses a `platform.*` permission today, so `esp_admin` and `esp_support` can sign in but have no API or screens. Planned:
-Companies (onboard, suspend, set read-only, close), support grants (request, approve, revoke), status across companies, backup reports, release records.
+### Platform (Mode B, `/api/platform`) — **API built; screens not built yet**
+For our own staff (`esp_admin`, `esp_support`). Every route answers **404 unless `EIRS_MODE=B`**, needs a signed-in staff member with two-step done, and checks one `platform.*` permission (no company is needed). Staff accounts are made with `pnpm --filter @eirs/api staff` (invite link; no company membership).
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/api/platform/companies?q=` | `platform.companies` | `{items, total}`; at most 200 shown, search by name or the start of a TIN. Sandboxes are left out |
+| POST | `/api/platform/companies` | `platform.companies` (step-up) | Company, head office and first administrator (invited by email); written to both audit chains |
+| POST | `/api/platform/companies/:id/access` | `platform.companies` (step-up) | `accessMode` `active`, `read_only` (suspend) or `closed`, with a written reason; the client sees it on their audit screen |
+| GET | `/api/platform/status` | `platform.status` | Database, queues (batches, transmissions by status), open alerts of every company |
+| GET | `/api/platform/backups` | `platform.backups` | Backup runs and the last good one per kind; checksums only, never a storage path. **Restore requests are not built**: restores are run on the server (Step 8) |
+| GET | `/api/platform/version` | `platform.version` | The running name, version, release and mode. There is no release history table yet |
+| GET | `/api/platform/support/companies?q=` | `platform.support_grant.request` | Names to pick from |
+| GET, POST | `/api/platform/support/grants` | `platform.support_grant.request` | List; ask for access (ticket, reason, 15–240 minutes) |
+| POST | `/api/platform/support/grants/:id/approve` | `platform.support_grant.approve` (step-up) | A second person; never the requester. Access starts now and lasts the minutes asked. A request nobody approves within 24 hours is dead |
+| POST | `/api/platform/support/grants/:id/revoke` | `platform.support_grant.request` | An approver ends or declines any grant; the requester can withdraw their own |
+| POST | `/api/platform/support/grants/:id/open` | `platform.support_grant.request` | The grantee goes into the company: new session ID, written to the client's audit trail |
+| POST | `/api/platform/support/leave` | session (staff) | Back to the console; always allowed |
+
+While a grant is open the staff member has the **auditor** permissions in that company **minus the full data export**: they can look and verify, not change. Every audit row they cause carries the grant ID and is marked as staff; the client administrator sees the approval, entry, actions and end on the audit screen. A revoked, ended or expired grant stops working on the very next request (checked each time, not at sign-in). `GET /api/me` returns `platform` (role and permissions) and `support` (the open grant) for staff.
 
 ### BIR callback (optional, decision C15; built, off by default)
 `PUT /api/v1/receive_invoice_result` and `PUT /api/receive_invoice_result` (BIR's confirmed path, with and without the version). Public in the sense that no one is signed in; **answers 404 unless `BIR_CALLBACK=on`**. BIR's signature (an HMAC with the session key of the company's current BIR login) is checked against the key the sender saved at login; a refusal is always the same `401 CALLBACK_REFUSED`, whichever part was wrong. A good call only brings forward the next inquiry of that batch to "now"; **it never settles a document** (the worker still asks BIR). The BIR settings screen (`GET /api/bir/credentials`) shows `callback: { enabled, url }` so staff know what address to give BIR. Source addresses are not allowlisted: BIR publishes none that we know of, and the signature is the check.

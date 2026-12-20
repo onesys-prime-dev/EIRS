@@ -126,6 +126,7 @@ Unique: `(user_id, company_id)`.
 | company_id | CHAR(36) | |
 | ticket_ref | VARCHAR(50) | |
 | reason | VARCHAR(500) | |
+| duration_minutes | SMALLINT | Asked for: 15 to 240. Access starts on approval and lasts this long |
 | approved_by | CHAR(36) | A second staff member |
 | starts_at, ends_at, revoked_at | DATETIME(3) | At most 4 hours |
 

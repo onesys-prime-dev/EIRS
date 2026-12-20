@@ -347,19 +347,21 @@ model UserToken {
 }
 
 model SupportGrant {
-  id          String    @id @db.Char(36)
-  staffUserId String    @map("staff_user_id") @db.Char(36)
-  companyId   String    @map("company_id") @db.Char(36)
-  ticketRef   String    @map("ticket_ref") @db.VarChar(50)
-  reason      String    @db.VarChar(500)
-  approvedBy  String?   @map("approved_by") @db.Char(36)
-  startsAt    DateTime? @map("starts_at") @db.DateTime(3)
-  endsAt      DateTime? @map("ends_at") @db.DateTime(3)
-  revokedAt   DateTime? @map("revoked_at") @db.DateTime(3)
-  createdAt   DateTime  @default(now()) @map("created_at") @db.DateTime(3)
-  createdBy   String?   @map("created_by") @db.Char(36)
-  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.DateTime(3)
-  updatedBy   String?   @map("updated_by") @db.Char(36)
+  id              String    @id @db.Char(36)
+  staffUserId     String    @map("staff_user_id") @db.Char(36)
+  companyId       String    @map("company_id") @db.Char(36)
+  ticketRef       String    @map("ticket_ref") @db.VarChar(50)
+  reason          String    @db.VarChar(500)
+  /// How long access lasts once approved: 15 to 240 minutes (at most 4 hours).
+  durationMinutes Int       @default(60) @map("duration_minutes") @db.SmallInt
+  approvedBy      String?   @map("approved_by") @db.Char(36)
+  startsAt        DateTime? @map("starts_at") @db.DateTime(3)
+  endsAt          DateTime? @map("ends_at") @db.DateTime(3)
+  revokedAt       DateTime? @map("revoked_at") @db.DateTime(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+  createdBy       String?   @map("created_by") @db.Char(36)
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.DateTime(3)
+  updatedBy       String?   @map("updated_by") @db.Char(36)
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 

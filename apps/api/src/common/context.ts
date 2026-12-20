@@ -12,6 +12,10 @@ export interface AuthState {
   /** Set when the membership limits the user to one branch (branch-scoped permissions). */
   branchId: string | null;
   permissions: ReadonlySet<Permission>;
+  /** Our own staff (Mode B): their platform role and its permissions. Null for client users. */
+  platform: { roleCode: string; permissions: ReadonlySet<Permission> } | null;
+  /** Set while a staff member is inside a client company through an approved support grant. */
+  supportGrantId: string | null;
 }
 
 export interface ApiClientState {
@@ -78,10 +82,11 @@ export function actor() {
     };
   }
   return {
-    actorType: 'user' as const,
+    actorType: a?.platform ? ('staff' as const) : ('user' as const),
     actorId: a?.user.id ?? null,
     actorName: a ? `${a.user.name} <${a.user.email}>` : 'anonymous',
-    roleCode: a?.roleCode ?? null,
+    roleCode: a?.roleCode ?? a?.platform?.roleCode ?? null,
+    supportGrantId: a?.supportGrantId ?? null,
     ip: c.ip,
     userAgent: c.userAgent,
     requestId: c.requestId,

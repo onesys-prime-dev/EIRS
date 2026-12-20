@@ -29,6 +29,30 @@ describe('routes', () => {
     expect(unknown).toEqual([]);
   });
 
+  it('platform routes use a platform permission, and only those routes do', () => {
+    const platform = all.filter((r) => r.access?.kind === 'platform');
+    expect(platform.length).toBeGreaterThan(5);
+    for (const r of platform) {
+      expect(r.path.startsWith('/api/platform/'), r.path).toBe(true);
+      expect(
+        r.access?.kind === 'platform' && r.access.permission.startsWith('platform.'),
+        `${r.method} ${r.path}`,
+      ).toBe(true);
+    }
+    // Nothing under /api/platform may be open to company users or the public.
+    const loose = all
+      .filter((r) => r.path.startsWith('/api/platform/') && r.access?.kind !== 'platform')
+      .filter((r) => !(r.method === 'POST' && r.path === '/api/platform/support/leave'))
+      .map((r) => `${r.method} ${r.path}`);
+    expect(loose).toEqual([]);
+    // Every platform permission in the matrix is used by at least one route.
+    const used = new Set<string>(
+      platform.map((r) => (r.access?.kind === 'platform' ? r.access.permission : '')),
+    );
+    const defined = Object.keys(PERMISSIONS).filter((p) => p.startsWith('platform.'));
+    expect(defined.filter((p) => !used.has(p))).toEqual([]);
+  });
+
   it('only sign-in, recovery and system routes are public', () => {
     const pub = all
       .filter((r) => r.access?.kind === 'public')

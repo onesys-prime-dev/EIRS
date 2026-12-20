@@ -49,6 +49,7 @@ export class AuditController {
       actorType: r.actorType,
       actorName: r.actorName,
       roleCode: r.roleCode,
+      supportGrantId: r.supportGrantId,
       ip: r.ip,
       module: r.module,
       action: r.action,

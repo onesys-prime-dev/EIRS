@@ -454,6 +454,8 @@ describe('numbering under load (Gate 3)', () => {
         roleCode: 'client_admin',
         branchId: null,
         permissions: new Set(),
+        platform: null,
+        supportGrantId: null,
       },
     };
     try {

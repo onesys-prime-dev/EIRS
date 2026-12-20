@@ -223,3 +223,17 @@ export async function makeUser(
   }
   return { id, email, secret };
 }
+
+/** One of our own staff (Mode B): a platform role, no membership in any company. */
+export async function makeStaff(
+  label: string,
+  roleCode: 'esp_admin' | 'esp_support',
+): Promise<TestUser> {
+  const u = await makeUser(label, []);
+  const role = await prisma.role.findUniqueOrThrow({ where: { code: roleCode } });
+  await prisma.user.update({
+    where: { id: u.id },
+    data: { isPlatformStaff: true, platformRoleId: role.id },
+  });
+  return u;
+}

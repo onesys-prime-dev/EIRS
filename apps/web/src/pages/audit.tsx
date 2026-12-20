@@ -114,7 +114,14 @@ export function AuditPage() {
                     </button>
                   </td>
                   <td>{formatDateTime(i.occurredAt)}</td>
-                  <td>{i.actorName}</td>
+                  <td>
+                    {i.actorName}
+                    {(i.actorType === 'staff' || i.supportGrantId) && (
+                      <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-900">
+                        our support staff
+                      </span>
+                    )}
+                  </td>
                   <td className="font-mono">{i.action}</td>
                   <td>{i.entityType ? `${i.entityType} ${i.entityId?.slice(0, 8) ?? ''}` : '—'}</td>
                   <td>{i.ip ?? '—'}</td>

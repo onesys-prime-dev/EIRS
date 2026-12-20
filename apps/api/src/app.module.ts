@@ -48,6 +48,8 @@ import { BirController } from './modules/bir/bir.controller.js';
 import { BirSettingsService } from './modules/bir/bir-settings.service.js';
 import { ApprovalsController } from './modules/approvals/approvals.controller.js';
 import { ApprovalsService } from './modules/approvals/approvals.service.js';
+import { PlatformController } from './modules/platform/platform.controller.js';
+import { PlatformService } from './modules/platform/platform.service.js';
 import { LicenseController } from './modules/system/license.controller.js';
 import { LicenseService } from './common/license.service.js';
 
@@ -79,6 +81,7 @@ export const CONTROLLERS = [
   BirController,
   BirCallbackController,
   ApprovalsController,
+  PlatformController,
   ClientApiController,
 ];
 
@@ -110,6 +113,7 @@ export class AppModule {
         BirSettingsService,
         BirCallbackService,
         ApprovalsService,
+        PlatformService,
         PosSalesService,
         ImportRunner,
         ExportService,

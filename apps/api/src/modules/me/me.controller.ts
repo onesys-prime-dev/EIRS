@@ -98,6 +98,14 @@ export class MeController {
       orderBy: { createdAt: 'asc' },
     });
     const license = await this.licenses.state();
+    const grant =
+      a.supportGrantId && a.companyId ? await this.access.openGrant(a.user.id, a.companyId) : null;
+    const grantCompany = grant
+      ? await this.db.company.findUnique({
+          where: { id: grant.companyId },
+          select: { registeredName: true, tradeName: true },
+        })
+      : null;
     return {
       /** Null where no licence applies (our hosted service). */
       license: license.enforced ? license.status : null,
@@ -118,6 +126,21 @@ export class MeController {
           branchId: m.branchId,
         })),
       ),
+      /** Our own staff (Mode B): the platform role and what it may do. Null for client users. */
+      platform: a.platform
+        ? { role: a.platform.roleCode, permissions: [...a.platform.permissions].sort() }
+        : null,
+      /** Set while staff are inside a client company through an approved support grant. */
+      support:
+        grant && grantCompany
+          ? {
+              grantId: grant.id,
+              companyId: grant.companyId,
+              companyName: grantCompany.tradeName ?? grantCompany.registeredName,
+              ticketRef: grant.ticketRef,
+              endsAt: grant.endsAt,
+            }
+          : null,
       activeCompanyId: a.companyId,
       role: a.roleCode,
       branchId: a.branchId,
