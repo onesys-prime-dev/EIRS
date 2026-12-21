@@ -1,4 +1,4 @@
-import { createPrismaClient } from '@eirs/db';
+import { createPrismaClient, databaseName } from '@eirs/db';
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
 import { logger } from './common/logger.js';
@@ -12,7 +12,12 @@ const app = await createApp({ config, prisma, mailer });
 // Nginx is the only way in (system-design §1): loopback, or the private network of the containers.
 await app.listen(config.port, config.host);
 logger.info(
-  { port: config.port, mode: config.mode, version: config.softwareVersion },
+  {
+    port: config.port,
+    mode: config.mode,
+    version: config.softwareVersion,
+    database: databaseName(),
+  },
   'EIRS API started',
 );
 

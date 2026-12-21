@@ -5,7 +5,7 @@ import { dbTarget, driverOptions, type DbRole } from './env.js';
 export interface CreateClientOptions {
   /** Database user: the running app is always 'app'; migrations and seeds use 'migrator'. */
   role?: Exclude<DbRole, 'admin'>;
-  /** Schema name; defaults to DB_NAME. */
+  /** Schema name; defaults to DB_NAME, or DB_TEST_NAME when DB_TARGET=test. */
   database?: string;
   connectionLimit?: number;
   /** How long a query waits for a free connection, in milliseconds. */

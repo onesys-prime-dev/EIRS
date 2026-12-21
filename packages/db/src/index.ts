@@ -3,6 +3,7 @@ export {
   loadEnv,
   requireEnv,
   dbTarget,
+  databaseName,
   driverOptions,
   mysqlUrl,
   repoRoot,

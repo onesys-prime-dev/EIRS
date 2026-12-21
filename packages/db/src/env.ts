@@ -31,7 +31,12 @@ export interface DbTarget {
 
 export type DbRole = 'app' | 'migrator' | 'admin';
 
-/** Connection settings for a database user. `database` defaults to DB_NAME. */
+/** The schema a program works on: DB_TEST_NAME when DB_TARGET=test, else DB_NAME. */
+export function databaseName(): string {
+  return requireEnv(process.env.DB_TARGET === 'test' ? 'DB_TEST_NAME' : 'DB_NAME');
+}
+
+/** Connection settings for a database user. `database` defaults to databaseName(). */
 export function dbTarget(role: DbRole, database?: string): DbTarget {
   loadEnv();
   const userVar = { app: 'DB_USER', migrator: 'DB_MIGRATOR_USER', admin: 'DB_ADMIN_USER' }[role];
@@ -43,7 +48,7 @@ export function dbTarget(role: DbRole, database?: string): DbTarget {
   return {
     host: process.env.DB_HOST ?? '127.0.0.1',
     port: Number(process.env.DB_PORT ?? 3306),
-    database: database ?? requireEnv('DB_NAME'),
+    database: database ?? databaseName(),
     user: requireEnv(userVar),
     password: role === 'admin' ? (process.env[pwVar] ?? '') : requireEnv(pwVar),
   };
