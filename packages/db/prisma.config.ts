@@ -12,11 +12,17 @@ function url(t: DbTarget): string {
   return `${mysqlUrl(t)}?sslaccept=strict&sslcert=${encodeURIComponent(process.env.DB_SSL_CA!)}`;
 }
 
+// `prisma generate` runs on install and needs no database: a fresh checkout or a CI job has no
+// settings. Every command that does need one has them.
+const configured = Boolean(process.env.DB_MIGRATOR_USER || process.env.DB_NAME);
+
 export default defineConfig({
   schema: 'prisma/schema.prisma',
   migrations: { path: 'prisma/migrations' },
-  datasource: {
-    url: url(dbTarget('migrator', database)),
-    shadowDatabaseUrl: url(dbTarget('migrator', process.env.DB_SHADOW_NAME ?? 'eirs_shadow')),
-  },
+  ...(configured && {
+    datasource: {
+      url: url(dbTarget('migrator', database)),
+      shadowDatabaseUrl: url(dbTarget('migrator', process.env.DB_SHADOW_NAME ?? 'eirs_shadow')),
+    },
+  }),
 });
