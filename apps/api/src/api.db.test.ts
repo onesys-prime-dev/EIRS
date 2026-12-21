@@ -255,6 +255,43 @@ describe('company separation (SEC-AZ-3)', () => {
     expect(items.every((i) => ownHashes.has(i.rowHash))).toBe(true);
     expect(JSON.stringify(items)).not.toContain(`B trade ${run}`);
   });
+
+  it('the audit trail can be filtered by date and by user (D-009)', async () => {
+    type Item = { occurredAt: string; actorName: string };
+    const list = async (query: string) => {
+      const r = await a.req('GET', `/api/audit?limit=100&${query}`);
+      expect(r.status).toBe(200);
+      return r.body.items as Item[];
+    };
+    await a.req('PATCH', '/api/company', { tradeName: `A dated ${run}` });
+    const all = await list('');
+    const me = all[0]!.actorName;
+    const day = (at: Date) => new Date(at.getTime() + 8 * 3600_000).toISOString().slice(0, 10);
+    const today = day(new Date(all[0]!.occurredAt));
+    const tomorrow = day(new Date(Date.now() + 86_400_000));
+    const yesterday = day(new Date(Date.now() - 86_400_000));
+
+    expect((await list(`from=${today}&to=${today}`)).length).toBeGreaterThan(0);
+    expect(await list(`from=${tomorrow}`)).toEqual([]);
+    expect(await list(`to=2000-01-01`)).toEqual([]);
+    expect((await list(`to=${yesterday}`)).map((i) => day(new Date(i.occurredAt)))).not.toContain(
+      today,
+    );
+
+    const email = /<(.+)>/.exec(me)![1]!;
+    const mine = await list(`actor=${encodeURIComponent(email)}`);
+    expect(mine.length).toBeGreaterThan(0);
+    expect(mine.every((i) => i.actorName === me)).toBe(true);
+    expect(await list('actor=nobody-of-this-name')).toEqual([]);
+    const row = await prisma.auditLog.findFirstOrThrow({
+      where: { companyId: A.id, actorName: me },
+    });
+    expect((await list(`actor=${row.actorId}`)).length).toBeGreaterThan(0);
+    // Another company's user is still not found through the filter.
+    expect(await list(`actor=${encodeURIComponent(adminB.email)}`)).toEqual([]);
+
+    expect((await a.req('GET', '/api/audit?from=21-12-2026')).status).toBe(422);
+  });
 });
 
 describe('roles and step-up', () => {

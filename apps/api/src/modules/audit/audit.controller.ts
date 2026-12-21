@@ -4,6 +4,7 @@ import { verifyChain, type PrismaClient } from '@eirs/db';
 import { PRISMA } from '../../config.js';
 import { AuditService } from '../../common/audit.service.js';
 import { companyId } from '../../common/context.js';
+import { between } from '../../common/dates.js';
 import { RequirePermission } from '../../common/decorators.js';
 import { TenantDb } from '../../common/tenant-db.js';
 import { ZodPipe } from '../../common/zod.pipe.js';
@@ -18,6 +19,11 @@ const ListQuery = z
     entityType: z.string().max(50).optional(),
     entityId: z.uuid().optional(),
     action: z.string().max(100).optional(),
+    /** Manila calendar dates, both included. */
+    from: z.iso.date().optional(),
+    to: z.iso.date().optional(),
+    /** A user id, or part of the name or email the entry was written under. */
+    actor: z.string().trim().min(1).max(255).optional(),
   })
   .strict();
 
@@ -33,8 +39,11 @@ export class AuditController {
   @Get()
   @RequirePermission('audit.view')
   async list(@Query(new ZodPipe(ListQuery)) q: z.infer<typeof ListQuery>) {
+    const when = between(q.from, q.to);
     const rows = await this.tdb.get().auditLog.findMany({
       where: {
+        ...(when ? { occurredAt: when } : {}),
+        ...(q.actor ? { OR: [{ actorId: q.actor }, { actorName: { contains: q.actor } }] } : {}),
         ...(q.cursor ? { seq: { lt: BigInt(q.cursor) } } : {}),
         ...(q.entityType ? { entityType: q.entityType } : {}),
         ...(q.entityId ? { entityId: q.entityId } : {}),

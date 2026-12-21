@@ -16,11 +16,15 @@ interface VerifyResult {
   reason?: string;
 }
 
+const NO_FILTER = { from: '', to: '', actor: '', action: '' };
+
 /** Audit trail search and "Verify chain" (module 11; SEC-AL-2). Read-only. */
 export function AuditPage() {
   const can = useCan();
-  const [action, setAction] = useState('');
-  const [filter, setFilter] = useState('');
+  const [draft, setDraft] = useState(NO_FILTER);
+  const [filter, setFilter] = useState(NO_FILTER);
+  const set = (key: keyof typeof NO_FILTER) => (e: { target: { value: string } }) =>
+    setDraft({ ...draft, [key]: e.target.value });
   const [open, setOpen] = useState<string | null>(null);
   const q = useInfiniteQuery({
     queryKey: ['audit', filter],
@@ -28,7 +32,9 @@ export function AuditPage() {
     queryFn: ({ pageParam }) => {
       const p = new URLSearchParams({ limit: '50' });
       if (pageParam) p.set('cursor', pageParam);
-      if (filter) p.set('action', filter);
+      for (const [key, value] of Object.entries(filter)) {
+        if (value.trim()) p.set(key, value.trim());
+      }
       return get<Page>(`/api/audit?${p.toString()}`);
     },
     getNextPageParam: (last) => last.nextCursor ?? undefined,
@@ -67,20 +73,26 @@ export function AuditPage() {
           ))}
         <ErrorBox error={verify.error ?? q.error} />
         <form
-          className="flex max-w-md items-end gap-2"
+          className="flex flex-wrap items-end gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            setFilter(action.trim());
+            setFilter(draft);
           }}
         >
-          <div className="flex-1">
-            <Field
-              label="Action"
-              placeholder="for example user.invite"
-              value={action}
-              onChange={(e) => setAction(e.target.value)}
-            />
-          </div>
+          <Field label="From" type="date" value={draft.from} onChange={set('from')} />
+          <Field label="To" type="date" value={draft.to} onChange={set('to')} />
+          <Field
+            label="User"
+            placeholder="name or email"
+            value={draft.actor}
+            onChange={set('actor')}
+          />
+          <Field
+            label="Action"
+            placeholder="for example user.invite"
+            value={draft.action}
+            onChange={set('action')}
+          />
           <Button type="submit" variant="secondary">
             Filter
           </Button>
