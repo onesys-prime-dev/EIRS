@@ -345,7 +345,7 @@ Sales lists and summaries read invoices and memos. An invoice counts on its sale
 - The PDF is drawn with PDFKit from the **issued rows only**, after they are checked against the fingerprint. A record that no longer matches is logged as SEV1 and never printed.
 - Required content (RR 7-2024 §6(B)):
   - **Seller:** registered name; "VAT Reg TIN" or "Non-VAT Reg TIN" with branch code; branch address.
-  - **Document:** a title containing the word **"Invoice"**, printed prominently; serial number printed prominently; date.
+  - **Document:** a title containing the word **"Invoice"**, printed prominently; serial number printed prominently; date and time of issue (Manila).
   - **Buyer:** name, address and TIN. Mandatory on VAT invoices for sales of ₱1,000 or more to a VAT-registered buyer; blank lines otherwise.
   - **Lines and VAT:** quantity, unit cost, description; VATable, VAT, zero-rated and exempt breakdown with the "VAT-Exempt Sale" and "Zero-rated Sale" labels.
   - **Special discount:** a block with the ID type and number, the discount and the VAT-exemption breakdown, and a signature line (none for online sales). Solo Parent invoices also show the child's name.

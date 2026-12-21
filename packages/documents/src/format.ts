@@ -23,3 +23,17 @@ const manila = new Intl.DateTimeFormat('en-PH', {
   day: '2-digit',
 });
 export const longDate = (d: Date): string => manila.format(d);
+
+const clock = new Intl.DateTimeFormat('en-PH', {
+  timeZone: 'Asia/Manila',
+  hourCycle: 'h23',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+/** "3:05 PM", Manila time. Built from the parts: locale data may join them with other spaces. */
+export function clockTime(d: Date): string {
+  const parts = clock.formatToParts(d);
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  const hour = Number(part('hour'));
+  return `${hour % 12 || 12}:${part('minute')} ${hour < 12 ? 'AM' : 'PM'}`;
+}

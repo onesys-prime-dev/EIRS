@@ -1,5 +1,5 @@
 /** The seller and buyer blocks shared by invoices and memos (RR 7-2024 §6(B)). */
-import { longDate, tin } from './format.js';
+import { clockTime, longDate, tin } from './format.js';
 import { LEFT, type Page } from './page.js';
 
 export interface Seller {
@@ -57,6 +57,7 @@ export function sellerHeader(
   ry += page.put(doc.title, rx, ry, { ...right, size: 22, bold: true });
   ry += page.put(`No. ${doc.serialNo}`, rx, ry, { ...right, size: 13, bold: true });
   ry += page.put(`Date: ${longDate(doc.date)}`, rx, ry, right);
+  ry += page.put(`Time: ${clockTime(doc.date)}`, rx, ry, right);
   const stamp = { ...right, size: 14, bold: true, color: RED };
   if (doc.test) ry += page.put('TEST - NOT VALID', rx, ry, stamp);
   if (doc.cancelled) ry += page.put('CANCELLED', rx, ry, stamp);

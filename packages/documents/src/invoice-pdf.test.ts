@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { clockTime } from './format.js';
 import { amount, renderInvoicePdf, type InvoicePdfData } from './index.js';
 
 const sample: InvoicePdfData = {
@@ -77,6 +78,14 @@ describe('invoice PDF', () => {
     expect(amount('-1000.125')).toBe('-1,000.125');
   });
 
+  it('tells the time of issue in Manila, on a 12-hour clock', () => {
+    expect(
+      ['2026-12-15T16:00:00Z', '2026-12-16T04:00:00Z', '2026-12-16T07:05:00Z'].map((t) =>
+        clockTime(new Date(t)),
+      ),
+    ).toEqual(['12:00 AM', '12:00 PM', '3:05 PM']);
+  });
+
   it('prints what RR 7-2024 asks for', async () => {
     const { pdf, text } = await renderInvoicePdf(sample);
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
@@ -84,6 +93,8 @@ describe('invoice PDF', () => {
     for (const needed of [
       'INVOICE',
       'No. INV-00000001',
+      'Date: December 16, 2026',
+      'Time: 11:00 AM',
       'VAT Reg TIN: 123-456-789-00000',
       'Sold to: Juan Peña',
       'TIN: 987-654-321-00000',
