@@ -172,3 +172,40 @@ describe('cancelling a document BIR refused (D-004)', () => {
     expect((await cancel(memoId, 'memos')).status).toBe(200);
   });
 });
+
+describe('a cancelled invoice is not waiting for BIR (D-007)', () => {
+  const counts = async () => {
+    const s = (await admin.req('GET', '/api/status')).body as unknown as {
+      waiting: number;
+      failed: number;
+    };
+    const list = (await admin.req('GET', '/api/transmissions')).body as unknown as {
+      items: { documentId: string }[];
+    };
+    return { waiting: s.waiting, failed: s.failed, list: list.items };
+  };
+
+  it('leaves the BIR screen’s counts and the list of documents still to send', async () => {
+    const id = await issue(RIGHT);
+    const before = await counts();
+    expect((await cancel(id)).status).toBe(200);
+    const after = await counts();
+    expect(after.waiting).toBe(before.waiting - 1);
+    expect(after.list.filter((i) => i.documentId === id)).toEqual([]);
+    const doc = await prisma.eisDocument.findFirstOrThrow({ where: { documentId: id } });
+    expect([doc.status, doc.nextAttemptAt]).toEqual(['cancelled', null]);
+    // It can still be looked up, and cannot be sent by hand.
+    const shown = await admin.req('GET', '/api/transmissions?status=cancelled');
+    expect(JSON.stringify(shown.body)).toContain(doc.id);
+    expect((await admin.req('POST', `/api/transmissions/${doc.id}/retry`, {})).status).toBe(409);
+  });
+
+  it('takes a refused document out of "needs action" too', async () => {
+    const id = await issue(WRONG);
+    await sent(id, 'failed_needs_action', 'rejected');
+    await setCert(RIGHT);
+    const before = await counts();
+    expect((await cancel(id)).status).toBe(200);
+    expect((await counts()).failed).toBe(before.failed - 1);
+  });
+});

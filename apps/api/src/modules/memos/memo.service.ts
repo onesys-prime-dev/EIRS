@@ -17,7 +17,12 @@ import { creditShare, TaxInputError, type CreditShare } from '@eirs/tax-engine';
 import { AuditService } from '../../common/audit.service.js';
 import { CONFIG, type AppConfig } from '../../config.js';
 import type { Actor } from '../invoices/drafts.service.js';
-import { birAllowsCancel, createEisDocuments } from '../invoices/eis-documents.js';
+import {
+  birAllowsCancel,
+  cancelEisDocuments,
+  createEisDocuments,
+  lockEisDocuments,
+} from '../invoices/eis-documents.js';
 import { ISSUE_TX } from '../invoices/invoice.service.js';
 import { lockSeries } from '../invoices/numbering.js';
 import type { MemoInput } from './memo.schema.js';
@@ -247,6 +252,7 @@ export class MemoService {
         const found = await tx.memo.findUnique({ where: { id }, select: { invoiceId: true } });
         if (!found) throw new AppError('NOT_FOUND');
         await lockInvoice(tx, actor, found.invoiceId);
+        await lockEisDocuments(tx, companyId, 'memo', id);
         const [row] = await tx.$queryRaw<{ status: string; serial_no: string }[]>`
           SELECT status, serial_no FROM memos
           WHERE id = ${id} AND company_id = ${companyId} FOR UPDATE`;
@@ -256,17 +262,9 @@ export class MemoService {
         }
 
         const now = new Date();
-        // Alerts about sending this document have nothing left to ask of anyone.
-        const eis = await tx.eisDocument.findMany({
-          where: { documentType: 'memo', documentId: id },
-          select: { id: true },
-        });
-        await resolveDocumentAlerts(
-          tx,
-          companyId,
-          eis.map((e) => e.id),
-          now,
-        );
+        // Nothing is left to send, and nothing left to ask of anyone about sending it.
+        const eisIds = await cancelEisDocuments(tx, 'memo', id);
+        await resolveDocumentAlerts(tx, companyId, eisIds, now);
         await tx.cancellation.create({
           data: {
             id: uuidv7(),

@@ -892,6 +892,8 @@ enum EisStatus {
   registered
   retrying
   failed_needs_action
+  /// The invoice or memo was cancelled: never to be sent (or BIR can never take it).
+  cancelled
 }
 
 /// BIR's e-document: one per invoice or memo per transaction class. Only the status columns change.

@@ -60,7 +60,7 @@ export async function markFailed(
 ): Promise<void> {
   await db.$transaction(async (tx) => {
     const r = await tx.eisDocument.updateMany({
-      where: { id: e.id, status: { notIn: ['registered', 'failed_needs_action'] } },
+      where: { id: e.id, status: { notIn: ['registered', 'failed_needs_action', 'cancelled'] } },
       data: { status: 'failed_needs_action', nextAttemptAt: null },
     });
     if (r.count === 0) return;

@@ -430,6 +430,7 @@ inquiry job (or callback PUT)
 | `registered` | Transmitted (with BIR reference) |
 | `retrying` | Transmission failed (retrying) |
 | `failed_needs_action` | Transmission failed (needs action), with the reason |
+| `cancelled` | Cancelled: not to be sent |
 
 An invoice's transmission status shown on screen is the **least advanced** of its e-documents. Document status (`issued`, `cancelled`) is kept separate.
 

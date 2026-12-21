@@ -12,13 +12,23 @@ export function transmissionLabel(status: string): string {
       return 'Transmission failed (retrying)';
     case 'failed_needs_action':
       return 'Transmission failed (needs action)';
+    case 'cancelled':
+      return 'Cancelled: not to be sent';
     default:
       return status;
   }
 }
 
 /** The least advanced of an invoice's e-documents is the one shown for the invoice. */
-const ORDER = ['failed_needs_action', 'retrying', 'pending', 'sending', 'received', 'registered'];
+const ORDER = [
+  'failed_needs_action',
+  'retrying',
+  'pending',
+  'sending',
+  'received',
+  'registered',
+  'cancelled',
+];
 export function leastAdvanced(statuses: string[]): string | null {
   let worst: string | null = null;
   for (const s of statuses) {

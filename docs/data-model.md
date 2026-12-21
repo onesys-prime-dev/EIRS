@@ -266,7 +266,7 @@ Unique: `(company_id, branch_id, doc_type, serial_number)`. Indexes: `(company_i
 | original_eis_unique_id | CHAR(24) NULL | For credit memos: the corrected e-document |
 | sales_amount, vat_amount, total_amount | DECIMAL(18,2) | For this class |
 | content_hash | BINARY(32) | Set at issue: SHA-256 over the invoice's hash, the unique ID, class and amounts. The sender (Step 6) re-checks the invoice before building the payload |
-| **status** | ENUM('pending','sending','received','registered','retrying','failed_needs_action') | Updatable |
+| **status** | ENUM('pending','sending','received','registered','retrying','failed_needs_action','cancelled') | Updatable. `cancelled` is set when the invoice or memo is cancelled: never sent, not counted as waiting |
 | **bir_reference** | VARCHAR(100) NULL | Updatable |
 | **received_at, registered_at, next_attempt_at** | DATETIME(3) NULL | Updatable |
 | **attempts** | SMALLINT | Updatable |

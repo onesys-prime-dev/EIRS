@@ -23,7 +23,15 @@ const TestBody = z.object({ environment: Env.optional() }).strict();
 const TransmissionQuery = z
   .object({
     status: z
-      .enum(['pending', 'sending', 'received', 'registered', 'retrying', 'failed_needs_action'])
+      .enum([
+        'pending',
+        'sending',
+        'received',
+        'registered',
+        'retrying',
+        'failed_needs_action',
+        'cancelled',
+      ])
       .optional(),
     cursor: z.uuid().optional(),
   })
@@ -198,7 +206,7 @@ export class BirController {
   async transmissions(@Query(new ZodPipe(TransmissionQuery)) q: z.infer<typeof TransmissionQuery>) {
     const db = this.tdb.get();
     const rows = await db.eisDocument.findMany({
-      where: q.status ? { status: q.status } : { status: { not: 'registered' } },
+      where: q.status ? { status: q.status } : { status: { notIn: ['registered', 'cancelled'] } },
       orderBy: { id: 'desc' },
       take: 101,
       ...(q.cursor && { cursor: { id: q.cursor }, skip: 1 }),

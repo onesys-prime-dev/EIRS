@@ -74,6 +74,43 @@ export async function createEisDocuments(
 }
 
 /**
+ * Take first, before locking the invoice or memo: the sender locks e-documents and then their
+ * invoices, and cancelling must lock in the same order or the two can deadlock.
+ */
+export async function lockEisDocuments(
+  tx: Pick<TenantClient, '$queryRaw'>,
+  companyId: string,
+  documentType: DocumentType,
+  documentId: string,
+): Promise<void> {
+  await tx.$queryRaw`
+    SELECT id FROM eis_documents
+    WHERE company_id = ${companyId} AND document_type = ${documentType}
+      AND document_id = ${documentId}
+    FOR UPDATE`;
+}
+
+/**
+ * A cancelled invoice or memo has nothing left to send: its e-documents leave every "waiting"
+ * and "needs action" count. One BIR has registered keeps that state.
+ */
+export async function cancelEisDocuments(
+  tx: Pick<TenantClient, 'eisDocument'>,
+  documentType: DocumentType,
+  documentId: string,
+): Promise<string[]> {
+  const docs = await tx.eisDocument.findMany({
+    where: { documentType, documentId },
+    select: { id: true },
+  });
+  await tx.eisDocument.updateMany({
+    where: { documentType, documentId, status: { not: 'registered' } },
+    data: { status: 'cancelled', nextAttemptAt: null },
+  });
+  return docs.map((d) => d.id);
+}
+
+/**
  * May an invoice or memo still be cancelled, as far as BIR is concerned? Yes while nothing has
  * been sent. Also when what was sent can never be accepted: its unique ID carries an EIS
  * certificate number the company no longer has (BIR refuses it, ERR006, however often it is sent),

@@ -104,11 +104,7 @@ export class DashboardController {
       SELECT COALESCE(SUM(e.status <> 'failed_needs_action'), 0) AS waiting,
              COALESCE(SUM(e.status = 'failed_needs_action'), 0) AS failed
       FROM eis_documents e
-      WHERE e.company_id = ${company} AND e.status <> 'registered'
-        AND NOT EXISTS (
-          SELECT 1 FROM cancellations c
-          WHERE c.company_id = e.company_id AND c.document_type = e.document_type
-            AND c.document_id = e.document_id)`;
+      WHERE e.company_id = ${company} AND e.status NOT IN ('registered', 'cancelled')`;
     return { waiting: Number(row?.waiting ?? 0), failed: Number(row?.failed ?? 0) };
   }
 }

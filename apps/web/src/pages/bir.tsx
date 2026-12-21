@@ -352,6 +352,7 @@ const FILTERS = [
   ['pending', 'Waiting'],
   ['received', 'Sent, awaiting registration'],
   ['registered', 'Registered'],
+  ['cancelled', 'Cancelled'],
 ] as const;
 
 export function TransmissionsPage() {

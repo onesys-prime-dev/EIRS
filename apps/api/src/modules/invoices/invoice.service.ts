@@ -20,7 +20,12 @@ import { AuditService } from '../../common/audit.service.js';
 import { CONFIG, type AppConfig } from '../../config.js';
 import { loadTaxContext } from '../tax/tax-context.js';
 import { lockDraft, type Actor } from './drafts.service.js';
-import { birAllowsCancel, createEisDocuments } from './eis-documents.js';
+import {
+  birAllowsCancel,
+  cancelEisDocuments,
+  createEisDocuments,
+  lockEisDocuments,
+} from './eis-documents.js';
 import { CLAIM_REASONS } from './invoice.schema.js';
 import { lockSeries } from './numbering.js';
 
@@ -459,6 +464,7 @@ export class InvoiceService {
           serial_no: string;
           pos_reference: string | null;
         };
+        await lockEisDocuments(tx, companyId, 'invoice', id);
         const [row] = await tx.$queryRaw<Row[]>`
           SELECT status, branch_id, serial_no, pos_reference FROM invoices
           WHERE id = ${id} AND company_id = ${companyId} FOR UPDATE`;
@@ -475,17 +481,9 @@ export class InvoiceService {
         }
 
         const now = new Date();
-        // Alerts about sending this document have nothing left to ask of anyone.
-        const eis = await tx.eisDocument.findMany({
-          where: { documentType: 'invoice', documentId: id },
-          select: { id: true },
-        });
-        await resolveDocumentAlerts(
-          tx,
-          companyId,
-          eis.map((e) => e.id),
-          now,
-        );
+        // Nothing is left to send, and nothing left to ask of anyone about sending it.
+        const eisIds = await cancelEisDocuments(tx, 'invoice', id);
+        await resolveDocumentAlerts(tx, companyId, eisIds, now);
         await tx.cancellation.create({
           data: {
             id: uuidv7(),

@@ -447,6 +447,7 @@ const EIS_STATUS: Record<string, string> = {
   registered: 'Accepted',
   retrying: 'Retrying',
   failed_needs_action: 'Failed: needs action',
+  cancelled: 'Cancelled: not to be sent',
 };
 
 const transmissions: ReportDef = {
