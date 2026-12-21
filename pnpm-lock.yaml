@@ -245,8 +245,8 @@ importers:
         specifier: 9.0.0
         version: 9.0.0
       nodemailer:
-        specifier: 10.6.5
-        version: 10.6.5
+        specifier: 10.6.7
+        version: 10.6.7
       otplib:
         specifier: 13.6.0
         version: 13.6.0
@@ -2448,8 +2448,8 @@ packages:
     resolution: {integrity: sha512-NMPBRMJgiQHjbd8phG3Vebdx4kZ1H121rbl5IkMqeOsahptB9BKo/d7oJ3zTXqTgagn2bWlNSXkh0QUGM31RYg==}
     engines: {node: '>=18'}
 
-  nodemailer@10.6.5:
-    resolution: {integrity: sha512-1ddDjFAIlMzUZv8U3Sfi8ajJetrJP1GBTDM2b6V6Kz9ootDcuuh/2hH5k59s3W27r6/egwAEU3i8ob9doNiE/g==}
+  nodemailer@10.6.7:
+    resolution: {integrity: sha512-oM3qCUHeOdWD7Y88IymeI/zl33dbg585hKl49e1inGhb5Z9fSOGSdrXXTCkbw6389t6Dhwf369nyF1z2tGnvLQ==}
     engines: {node: '>=20.0.0'}
 
   object-assign@4.1.1:
@@ -4964,7 +4964,7 @@ snapshots:
     dependencies:
       content-type: 2.1.0
 
-  nodemailer@10.6.5: {}
+  nodemailer@10.6.7: {}
 
   object-assign@4.1.1: {}
 
