@@ -120,8 +120,9 @@ export async function restore(o: RestoreOptions): Promise<RestoreReport> {
       : 0;
     await conn.query(`USE \`${target}\``);
     const checked = await verify(conn);
-    await note(conn, {
+    await noteRestore(conn, o.source, target, {
       id: uuidv7(),
+      restoredInto: target,
       fullFrom: full.createdAt,
       until: o.until?.toISOString() ?? null,
       changeLogs: logs.length,
@@ -158,15 +159,26 @@ async function restoreFiles(folder: string, to: string, identity: string): Promi
 }
 
 /**
- * Leaves a note in the restored database. The audit trail cannot be written yet (its triggers need
- * the grants applied afterwards), so the worker records the restore when it starts on this data.
+ * Leaves a note of the restore for the worker to put in the audit trail, in two places: the
+ * restored database (its trail cannot be written yet, as its triggers need the grants applied
+ * afterwards), and the database that was backed up, if it is still there, so that a practice
+ * restore is on record in the running system.
  */
-async function note(conn: Connection, what: Record<string, unknown>): Promise<void> {
-  await conn.query(
-    `INSERT INTO system_settings (\`key\`, value, updated_at) VALUES ('restore.last', ?, UTC_TIMESTAMP(3))
-     ON DUPLICATE KEY UPDATE value = VALUES(value), updated_at = VALUES(updated_at)`,
-    [JSON.stringify(what)],
-  );
+async function noteRestore(
+  conn: Connection,
+  source: string,
+  target: string,
+  what: { id: string } & Record<string, unknown>,
+): Promise<void> {
+  const insert = (schema: string) =>
+    conn.query(
+      `INSERT INTO \`${schema}\`.system_settings (\`key\`, value, updated_at)
+       VALUES (?, ?, UTC_TIMESTAMP(3))`,
+      [`restore.${what.id}`, JSON.stringify(what)],
+    );
+  await insert(target);
+  // On a new server after a disaster there is no database that was backed up: that is fine.
+  if (source !== target) await insert(source).catch(() => undefined);
 }
 
 async function verify(conn: Connection): Promise<{ auditChains: number; problems: string[] }> {

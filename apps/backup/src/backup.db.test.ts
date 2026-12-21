@@ -86,6 +86,8 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await dropTarget();
+  // The restores above left their notes in the test database.
+  await admin.query(`DELETE FROM ${source}.system_settings WHERE \`key\` LIKE 'restore.%'`);
   await admin.end();
   await db.$disconnect();
   await rm(dir, { recursive: true, force: true });
@@ -157,11 +159,19 @@ describe('backup and restore', () => {
     expect(report.auditChains).toBeGreaterThan(0);
     expect(report.documents).toBe(1);
     expect(await readFile(join(out, 'invoices', 'a.pdf'), 'utf8')).toBe('first document');
-    // The restored data says it was restored, for the worker to put in the trail.
-    const [mark] = await admin.query<{ value: string }[]>(
-      `SELECT value FROM ${target}.system_settings WHERE \`key\` = 'restore.last'`,
-    );
-    expect(JSON.parse(mark!.value)).toMatchObject({ changeLogs: report.changeLogs, documents: 1 });
+    // Both say there was a restore, for the worker to put in the trail: the restored data, and the
+    // database that was backed up, so that a practice restore is on record too.
+    for (const schema of [target, source]) {
+      const notes = await admin.query<{ value: string }[]>(
+        `SELECT value FROM ${schema}.system_settings WHERE \`key\` LIKE 'restore.%'`,
+      );
+      const mine = notes
+        .map((n) => JSON.parse(n.value) as { restoredInto: string; fullFrom: string })
+        .filter((n) => n.fullFrom === report.fullFrom);
+      expect(mine, schema).toEqual([
+        expect.objectContaining({ restoredInto: target, documents: 1 }),
+      ]);
+    }
     // The triggers came with it: the restored audit trail is still append-only.
     await expect(
       admin.query(`DELETE FROM ${target}.audit_logs WHERE entity_id = ?`, [before]),

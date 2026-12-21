@@ -64,18 +64,20 @@ describe('the audit trail of the installation (D-010)', () => {
     expect((await verifyChain(app, companyId)).ok).toBe(true);
   });
 
-  it('records a restore once, from the note the restore tool leaves', async () => {
-    const id = uuidv7();
-    const value = JSON.stringify({ id, fullFrom: '2026-12-21T00:00:00Z', documents: 3 });
-    await owner.systemSetting.upsert({
-      where: { key: 'restore.last' },
-      create: { key: 'restore.last', value },
-      update: { value },
+  it('records each restore once, from the notes the restore tool leaves', async () => {
+    const ids = [uuidv7(), uuidv7()];
+    for (const id of ids) {
+      const value = JSON.stringify({ id, restoredInto: 'spare', documents: 3 });
+      await owner.systemSetting.create({ data: { key: `restore.${id}`, value } });
+    }
+    await auditRestore(app, [companyId]);
+    expect(await auditRestore(app, [companyId])).toBe(0);
+    for (const id of ids) {
+      expect((await entries(id, companyId)).map((e) => e.action)).toEqual(['backup.restored']);
+    }
+    await owner.systemSetting.deleteMany({
+      where: { key: { in: ids.map((id) => `restore.${id}`) } },
     });
-    expect(await auditRestore(app, [companyId])).toBe(true);
-    expect(await auditRestore(app, [companyId])).toBe(false);
-    expect((await entries(id, companyId)).map((e) => e.action)).toEqual(['backup.restored']);
-    await owner.systemSetting.delete({ where: { key: 'restore.last' } });
   });
 
   it('records a version once when it changes', async () => {

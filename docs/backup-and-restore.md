@@ -41,7 +41,7 @@ A restore only goes into an **empty** schema; it refuses anything else. It needs
    To stop just before a mistake, add `--until 2026-12-16T08:30:00+08:00`.
 5. **Remove the key file from the server.**
 6. Read the report. `problems` must be empty: every audit chain verifies and every number a series has handed out has its document. A problem means the restore is not fit to use.
-7. Point `DB_NAME` at the restored schema, run `pnpm db:admin grants`, run `audit-verify`, then start the API and the worker. The worker records the restore in the audit trail (`backup.restored`).
+7. Point `DB_NAME` at the restored schema, run `pnpm db:admin grants`, run `audit-verify`, then start the API and the worker. The worker records the restore in the audit trail (`backup.restored`). A practice restore into a spare schema is recorded too, by the running worker within an hour.
 8. Invoices issued after the recovery point are lost from EIRS but not from the customers' hands. Compare the last serial numbers with the last printed invoices, and move each series forward before issuing again, so that no number is used twice.
 9. Take a full backup.
 

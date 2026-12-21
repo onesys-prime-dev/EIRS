@@ -98,7 +98,7 @@ export async function runJob(name: JobName, db: PrismaClient, cfg: WorkerConfig)
         release: cfg.release ?? 'dev',
       });
       const backups = await auditBackupRuns(db);
-      if (restored || version || backups > 0) {
+      if (restored > 0 || version || backups > 0) {
         logger.info(
           { job: name, restored, version, backups, ms: Date.now() - started },
           'job done',

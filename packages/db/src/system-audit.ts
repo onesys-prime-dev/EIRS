@@ -44,28 +44,34 @@ export async function auditSystemEvent(
 }
 
 /**
- * Records a restore. The restore tool leaves a note in the restored database (system_settings
- * 'restore.last'); this writes it into the trail once.
+ * Records restores. The restore tool leaves a note of each (system_settings 'restore.<id>'); this
+ * writes into the trail those not yet there, and says how many.
  */
-export async function auditRestore(db: PrismaClient, onlyCompanies?: string[]): Promise<boolean> {
-  const row = await db.systemSetting.findUnique({ where: { key: 'restore.last' } });
-  if (!row) return false;
-  const { id, ...what } = JSON.parse(row.value) as { id: string } & Record<string, unknown>;
-  const done = await db.auditLog.count({ where: { companyId: null, entityId: id } });
-  if (done > 0) return false;
-  await auditSystemEvent(
-    db,
-    {
-      module: 'backup',
-      action: 'backup.restored',
-      entityType: 'restore',
-      entityId: id,
-      after: what,
-    },
-    'backup tool',
-    onlyCompanies,
-  );
-  return true;
+export async function auditRestore(db: PrismaClient, onlyCompanies?: string[]): Promise<number> {
+  const rows = await db.systemSetting.findMany({
+    where: { key: { startsWith: 'restore.' } },
+    orderBy: { updatedAt: 'asc' },
+  });
+  let recorded = 0;
+  for (const row of rows) {
+    const { id, ...what } = JSON.parse(row.value) as { id: string } & Record<string, unknown>;
+    const done = await db.auditLog.count({ where: { companyId: null, entityId: id } });
+    if (done > 0) continue;
+    await auditSystemEvent(
+      db,
+      {
+        module: 'backup',
+        action: 'backup.restored',
+        entityType: 'restore',
+        entityId: id,
+        after: what,
+      },
+      'backup tool',
+      onlyCompanies,
+    );
+    recorded++;
+  }
+  return recorded;
 }
 
 const HISTORY_MS = 30 * 86_400_000;
