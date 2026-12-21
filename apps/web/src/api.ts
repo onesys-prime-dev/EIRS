@@ -564,6 +564,8 @@ export interface UploadJob {
   rowsTotal: number;
   rowsIssued: number;
   rowsRejected: number;
+  /** Rows whose sale had already been invoiced; nothing new was made for them. */
+  rowsDuplicate: number;
   createdAt: string;
 }
 

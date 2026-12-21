@@ -58,6 +58,16 @@ function prepare(rows: FileRow[]) {
   return rows.map((r) => ({ ...r, problem: problems.get(r.no) }));
 }
 
+/** The job as the screen sees it: rows whose sale was invoiced before are counted on their own. */
+function shown<T extends { fileSha256: unknown; companyId: string; status: string }>(
+  stored: T & { rowsTotal: number; rowsIssued: number; rowsRejected: number },
+) {
+  const { fileSha256: _sha, companyId: _company, ...job } = stored;
+  const rowsDuplicate =
+    job.status === 'done' ? job.rowsTotal - job.rowsIssued - job.rowsRejected : 0;
+  return { ...job, rowsDuplicate };
+}
+
 @Controller('api/uploads')
 export class UploadsController {
   constructor(
@@ -170,7 +180,7 @@ export class UploadsController {
       orderBy: { createdAt: 'desc' },
       take: 50,
     });
-    return jobs.map(({ fileSha256: _sha, companyId: _company, ...job }) => job);
+    return jobs.map(shown);
   }
 
   /** The branches this user may upload for. Declared before :id. */
@@ -184,8 +194,7 @@ export class UploadsController {
   @RequirePermission('upload.create')
   async one(@Param(new ZodPipe(IdParam)) p: z.infer<typeof IdParam>) {
     const { job, rows } = await this.load(p.id);
-    const { fileSha256: _sha, companyId: _company, ...rest } = job;
-    return { ...rest, rows };
+    return { ...shown(job), rows };
   }
 
   /** Every row of the file with what became of it. */

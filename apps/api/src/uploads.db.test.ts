@@ -180,6 +180,8 @@ describe('uploading a sales file', () => {
       'duplicate',
       'duplicate',
     ]);
+    // Said as such, not left as "0 issued, 0 refused".
+    expect(job).toMatchObject({ rowsIssued: 0, rowsDuplicate: 3 });
     expect(await invoices()).toBe(before);
     expect(await prisma.invoiceDraft.count({ where: { companyId: A.id, status: 'draft' } })).toBe(
       0,

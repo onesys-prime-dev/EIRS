@@ -133,11 +133,13 @@ export function UploadsPage() {
         <table className="w-full text-left text-sm">
           <thead className="text-slate-500">
             <tr>
-              {['Uploaded', 'File', 'State', 'Rows', 'Issued', 'Refused', ''].map((h) => (
-                <th key={h} className="px-2 py-1">
-                  {h}
-                </th>
-              ))}
+              {['Uploaded', 'File', 'State', 'Rows', 'Issued', 'Already issued', 'Refused', ''].map(
+                (h) => (
+                  <th key={h} className="px-2 py-1">
+                    {h}
+                  </th>
+                ),
+              )}
             </tr>
           </thead>
           <tbody>
@@ -148,6 +150,7 @@ export function UploadsPage() {
                 <td className="px-2 py-1">{working(j.status) ? 'Working…' : j.status}</td>
                 <td className="px-2 py-1">{j.rowsTotal}</td>
                 <td className="px-2 py-1">{working(j.status) ? '—' : j.rowsIssued}</td>
+                <td className="px-2 py-1">{working(j.status) ? '—' : j.rowsDuplicate}</td>
                 <td className="px-2 py-1">{j.rowsRejected}</td>
                 <td className="px-2 py-1">
                   <Button variant="secondary" onClick={() => setSelected(j.id)}>
@@ -173,6 +176,12 @@ export function UploadsPage() {
               Download result (Excel)
             </Button>
           </div>
+          {detail.data.rowsDuplicate > 0 && (
+            <p role="status" className="mb-2 text-sm">
+              {detail.data.rowsDuplicate} row(s) were already issued earlier, so nothing new was
+              made for them.
+            </p>
+          )}
           <table className="w-full text-left text-sm">
             <thead className="text-slate-500">
               <tr>
