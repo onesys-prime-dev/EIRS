@@ -76,6 +76,8 @@ Every one runs as a non-root user, with a read-only file system, all Linux capab
 
    The administrator opens the link, sets a password and enrols their authenticator app.
 5. Sign in, open **Settings > Licence** and load the licence file we issued for this installation.
+   **Do this first:** until a licence is loaded the server is read-only and no company can issue
+   anything.
    The installation's identifier is in `/opt/eirs/env/common.env` (`INSTALLATION_ID`); give it to us
    when we issue the licence.
 6. Check the first backup ran: `/opt/eirs/ctl.sh logs backup` (there is no backup screen in Mode A; the

@@ -94,7 +94,7 @@ The full model is in `docs/threat-models/system.md` (task S0.13), updated each s
 | ID | Requirement | How | Checked by | Maps to |
 |---|---|---|---|---|
 | WEB-1 | Security headers | `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'` (relax only `style-src-attr` if a library proves it needs it, never `script-src`); `Strict-Transport-Security: max-age=31536000; includeSubDomains`; `X-Content-Type-Options: nosniff`; `Referrer-Policy: no-referrer`; `Permissions-Policy` denying camera, microphone and location; `Cross-Origin-Opener-Policy: same-origin`; `Cache-Control: no-store` on all API responses | ZAP baseline; header test | ASVS V3 |
-| WEB-2 | Limits | JSON body 1 MB; request time-outs; rate limits on every endpoint; paginated lists with a maximum page size | Tests | ASVS V2; OWASP API4 |
+| WEB-2 | Limits | JSON body 256 KB on the screens' API and 1 MB on `/v1` (uploaded sales files 10 MB); request time-outs; rate limits on every endpoint; paginated lists with a maximum page size | Tests | ASVS V2; OWASP API4 |
 | WEB-3 | Errors reveal nothing inside | Users see a message and a request ID; stack traces and SQL only in server logs | ZAP; review | ASVS V16 |
 | WEB-4 | Screens | No `dangerouslySetInnerHTML`; no tokens or personal data in `localStorage`; one origin for screens and API (no CORS opened) | Lint; review | ASVS V3 |
 

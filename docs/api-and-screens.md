@@ -84,7 +84,8 @@ Session cookie + CSRF header on changes. All responses `Cache-Control: no-store`
 | GET, PATCH | `/api/company` | `company.view` / `company.manage` |
 | GET, POST, PATCH | `/api/branches[/:id]` | `company.view` / `company.manage` |
 | GET, POST, PATCH | `/api/series[/:id]` | `company.view` / `company.manage` (locked fields refused after first use) |
-| GET, POST, PATCH | `/api/users[/:id]` | `user.view` / `user.manage` |
+| GET | `/api/users` | `user.view` | |
+| POST, PATCH | `/api/users/invite`, `/api/users/:id` | `user.manage` | Invite a user; change a role or branch |
 | POST | `/api/users/:id/deactivate`, `/reactivate`, `/reset-mfa` | `user.manage` |
 | GET | `/api/roles` | `user.view` | The matrix, read-only |
 | GET | `/api/users/access-review` | `user.view` | Quarterly review export |
@@ -262,7 +263,7 @@ All reports: screen + PDF + XLSX, software name and version in the footer, gener
 | | Two-step code; first-login set-up (password, authenticator, recovery codes) | `/login/mfa`, `/welcome` | Everyone | 1 |
 | | Forgot and reset password; accept invitation | `/password/forgot`, `/password/reset#<token>`, `/invite#<token>` (the token is in the URL fragment, so it never reaches server logs) | Everyone | 1 |
 | | About panel (name, version, release, licence status) | dialog | Everyone | 1 |
-| | My profile: password, sessions; passkeys (Step 7). Changing one's own authenticator and making new recovery codes are **not built**: an administrator resets two-step instead | `/me` | Everyone | 1, 7 |
+| | My profile: password, sessions; passkeys (Step 7). Changing one's own authenticator (step-up first), which also gives new recovery codes. New recovery codes on their own are **not built**: an administrator resets two-step instead | `/me` | Everyone | 1, 7 |
 | Home | Dashboard: sales today and month by branch, last 14 days, waiting for BIR, failed sends, latest invoices; alerts from Step 6 | `/` | All company roles (content by permission) | 5 |
 | Invoices | Invoice list and search | `/invoices` | `invoice.view` | 3 |
 | | New / edit draft: customer picker or walk-in, lines by product, discount claim panel, live tax preview, Issue button | `/invoices/new`, `/drafts/:id` | `invoice.create` | 3 |

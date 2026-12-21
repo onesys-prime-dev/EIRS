@@ -385,7 +385,7 @@ interface BirAdapter {
 - Credentials come from a `CredentialResolver`: in Mode A the client's own; in Mode B per company, or the ESP's if BIR says so (B7). Private keys are decrypted only inside the worker, in memory (SEC-KM-3).
 - `environment`: `certification` (eis-cert.bir.gov.ph) or `live`. Switching a company to live needs a recorded Permit to Transmit, a step-up login by the client admin, and is audited.
 
-**As built (Step 6).** The adapter is plain functions and one `BirClient` class (`login`, `submit`, `inquire`), not the single interface above; the rules about addresses live in `settings.ts` (one address per environment from `BIR_BASE_URL` for the fake, `BIR_CERT_URL`, `BIR_LIVE_URL`; https except to this machine; the fake BIR refused when `NODE_ENV=production`; a sandbox company refused for live) and are used by the worker and by the settings screen's connection test. The client never follows a redirect and never calls any other address (INF-6). Version folders (`v2_3/`) are not made yet: there is one version. The callback is not built; results come by inquiry only. The details of BIR's format that are not in the research (field names for buyer and items, the correction codes) are in [fake-bir-assumptions.md](fake-bir-assumptions.md) A-18 and A-19 and must be checked against BIR's files when they are saved to `docs/bir/`.
+**As built (Step 6).** The adapter is plain functions and one `BirClient` class (`login`, `submit`, `inquire`), not the single interface above; the rules about addresses live in `settings.ts` (one address per environment from `BIR_BASE_URL` for the fake, `BIR_CERT_URL`, `BIR_LIVE_URL`; https except to this machine; the fake BIR refused when `NODE_ENV=production`; a sandbox company refused for live) and are used by the worker and by the settings screen's connection test. The client never follows a redirect and never calls any other address (INF-6). Version folders (`v2_3/`) are not made yet: there is one version. The callback is optional and off by default (see below); results come by inquiry. The details of BIR's format that are not in the research (field names for buyer and items, the correction codes) are in [fake-bir-assumptions.md](fake-bir-assumptions.md) A-18 and A-19 and must be checked against BIR's files when they are saved to `docs/bir/`.
 
 ### 8.2 Sending pipeline (worker)
 
@@ -440,7 +440,7 @@ An invoice's transmission status shown on screen is the **least advanced** of it
 - **Online:** last BIR check succeeded within 60 seconds and the failed queue is below the threshold.
 - **Degraded:** BIR reachable, but at least one document needs action, or the oldest waiting document is older than 30 minutes (constants in `apps/worker/src/bir/health.ts` for now; set them from real volumes).
 - **Offline:** last successful check older than 120 seconds.
-- A blip is not an outage: after one failed check the light keeps its old state until two minutes have passed without a good one. The probe signs in with its own client, never the sender's session.
+- A blip is not an outage: after one failed check the light keeps its old state until two minutes have passed without a good one. The two minutes count from the **last good check**, not from when BIR stopped, so Offline shows between about one and three minutes after BIR stops. Degraded shows at the next 60-second run, not at once. The probe signs in with its own client, never the sender's session.
 - The header polls `GET /api/status` every 30 seconds and shows the badge with the count of documents waiting and the count needing action. If the worker has stopped (the stored light is more than 3 minutes old) the badge shows Offline. A company with no credential yet shows "BIR not set up". Issuing continues while offline.
 
 ## 9. Worker jobs
@@ -515,7 +515,7 @@ The package is stored encrypted at rest. It downloads over an authenticated link
 ### 11.3 Version and settings (module 16)
 
 - Release CI writes `system_settings` keys `software.name`, `software.version`, `software.release_no`, `software.release_date` during deploy, using the migrator credentials. The app user cannot change them.
-- Shown on the login footer, the About panel and every PDF footer (item 10). `GET /api/system/version` serves them.
+- Shown on the login footer, the About panel and every PDF footer (item 10). `GET /api/version` serves them.
 - Other settings (thresholds, walk-in text, serial format) are changed by authorized users and audited.
 
 ## 12. Audit trail (module 11)
