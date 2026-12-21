@@ -5,7 +5,13 @@
  * Lock order: the invoice row, then the memo row or the series row, then the audit chain head.
  */
 import { Inject, Injectable } from '@nestjs/common';
-import { invoiceUnchanged, memoContentHash, withTxRetry, type TenantClient } from '@eirs/db';
+import {
+  invoiceUnchanged,
+  memoContentHash,
+  withTxRetry,
+  type TenantClient,
+  resolveDocumentAlerts,
+} from '@eirs/db';
 import { AppError, manilaDate, Money, uuidv7 } from '@eirs/shared';
 import { creditShare, TaxInputError, type CreditShare } from '@eirs/tax-engine';
 import { AuditService } from '../../common/audit.service.js';
@@ -250,6 +256,17 @@ export class MemoService {
         }
 
         const now = new Date();
+        // Alerts about sending this document have nothing left to ask of anyone.
+        const eis = await tx.eisDocument.findMany({
+          where: { documentType: 'memo', documentId: id },
+          select: { id: true },
+        });
+        await resolveDocumentAlerts(
+          tx,
+          companyId,
+          eis.map((e) => e.id),
+          now,
+        );
         await tx.cancellation.create({
           data: {
             id: uuidv7(),

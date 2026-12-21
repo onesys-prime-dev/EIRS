@@ -2,7 +2,12 @@
  * Moves an e-document between states. Every move is one transaction that also writes the audit
  * record and the webhook message, so none of them can be missing (SEC-API-6, SEC-AL).
  */
-import { appendAudit, enqueueWebhookEvent, type PrismaClient } from '@eirs/db';
+import {
+  appendAudit,
+  enqueueWebhookEvent,
+  resolveDocumentAlerts,
+  type PrismaClient,
+} from '@eirs/db';
 import { raiseAlert, type Severity } from './alerts.js';
 
 /** Waits after a failed try: 1, 5, 15, 60 minutes, then every hour (system-design §8.2). */
@@ -69,6 +74,8 @@ export async function markFailed(
       entityId: e.id,
       after: { code: f.code, transClass: e.transClass, attempts: e.attempts },
     });
+    // Only the latest failure of a document stays open.
+    await resolveDocumentAlerts(tx, e.companyId, [e.id], now);
     await raiseAlert(tx, {
       companyId: e.companyId,
       type: f.alertType,
@@ -105,6 +112,7 @@ export async function markRegistered(
       },
     });
     if (r.count === 0) return;
+    await resolveDocumentAlerts(tx, e.companyId, [e.id], now);
     const open = await tx.eisDocument.count({
       where: {
         documentType: e.documentType,

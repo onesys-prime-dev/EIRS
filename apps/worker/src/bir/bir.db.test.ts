@@ -908,3 +908,41 @@ describe('a changed company setting reaches the worker (D-003)', () => {
     await expect(second.login(true)).rejects.toThrow();
   });
 });
+
+describe('alerts about a document clear when its problem is over (D-005)', () => {
+  const open = (companyId: string) =>
+    db.alert.findMany({
+      where: {
+        companyId,
+        type: { in: ['bir_rejected', 'bir_setup_problem'] },
+        resolvedAt: null,
+      },
+    });
+  const sendAndAsk = async (companyId: string) => {
+    await runSend(ctx);
+    await makeBatchesDue(companyId);
+    await runResults(ctx);
+  };
+  const again = (id: string) =>
+    db.eisDocument.update({
+      where: { id },
+      data: { status: 'retrying', nextAttemptAt: new Date(Date.now() - 1000) },
+    });
+
+  it('one alert while it keeps failing, none once BIR takes it', async () => {
+    for (const rejectCode of ['SYN004', 'SYN002']) {
+      const f = await makeCompany();
+      const { eisId } = await makeInvoice(f);
+      await control('mode', { kind: 'reject', target: 'invoices', rejectCode, times: 2 });
+      await sendAndAsk(f.companyId);
+      expect(await open(f.companyId), rejectCode).toHaveLength(1);
+      await again(eisId);
+      await sendAndAsk(f.companyId);
+      expect(await open(f.companyId), `${rejectCode} second failure`).toHaveLength(1);
+      await again(eisId);
+      await sendAndAsk(f.companyId);
+      expect((await eis(eisId)).status).toBe('registered');
+      expect(await open(f.companyId), `${rejectCode} registered`).toEqual([]);
+    }
+  });
+});

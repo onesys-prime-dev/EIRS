@@ -17,3 +17,4 @@ export * from './invoice-content.js';
 export * from './webhooks.js';
 export * from './bir-credentials.js';
 export * from './bir-sessions.js';
+export * from './document-alerts.js';

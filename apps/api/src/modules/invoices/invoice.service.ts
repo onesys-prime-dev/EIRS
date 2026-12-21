@@ -7,7 +7,13 @@
  */
 import { Inject, Injectable } from '@nestjs/common';
 import { blindIndex, decryptField, encryptField } from '@eirs/crypto';
-import { invoiceContentHash, withTxRetry, type TenantClient, enqueueWebhookEvent } from '@eirs/db';
+import {
+  invoiceContentHash,
+  withTxRetry,
+  type TenantClient,
+  enqueueWebhookEvent,
+  resolveDocumentAlerts,
+} from '@eirs/db';
 import { AppError, manilaDate, Money, uuidv7, type ProductFlag } from '@eirs/shared';
 import { compute, TaxInputError, type TaxLine, type TaxResult } from '@eirs/tax-engine';
 import { AuditService } from '../../common/audit.service.js';
@@ -469,6 +475,17 @@ export class InvoiceService {
         }
 
         const now = new Date();
+        // Alerts about sending this document have nothing left to ask of anyone.
+        const eis = await tx.eisDocument.findMany({
+          where: { documentType: 'invoice', documentId: id },
+          select: { id: true },
+        });
+        await resolveDocumentAlerts(
+          tx,
+          companyId,
+          eis.map((e) => e.id),
+          now,
+        );
         await tx.cancellation.create({
           data: {
             id: uuidv7(),

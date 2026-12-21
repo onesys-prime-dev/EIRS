@@ -114,8 +114,25 @@ describe('cancelling a document BIR refused (D-004)', () => {
       await sent(id, status, outcome);
       // While the number is still the wrong one, nothing changes.
       expect(code(await cancel(id)), `${status} before`).toBe('CANCEL_NOT_ALLOWED');
+      const doc = await prisma.eisDocument.findFirstOrThrow({ where: { documentId: id } });
+      await prisma.alert.create({
+        data: {
+          id: uuidv7(),
+          companyId: A.id,
+          type: 'bir_rejected',
+          severity: 'SEV2',
+          message: 'BIR rejected a document (ERR006).',
+          dedupeKey: `bir_rejected:${doc.id}:1`,
+          createdAt: new Date(),
+        },
+      });
       await setCert(RIGHT);
       expect((await cancel(id)).status, `${status}/${outcome}`).toBe(200);
+      // D-005: nothing is left open about a cancelled document.
+      const alert = await prisma.alert.findFirstOrThrow({
+        where: { dedupeKey: `bir_rejected:${doc.id}:1` },
+      });
+      expect(alert.resolvedAt).not.toBeNull();
     }
   });
 
