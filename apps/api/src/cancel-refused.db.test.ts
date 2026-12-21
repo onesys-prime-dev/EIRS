@@ -25,6 +25,8 @@ let productId: string;
 
 const code = (r: { body: Record<string, unknown> }) =>
   (r.body.error as { code?: string } | undefined)?.code;
+const message = (r: { body: Record<string, unknown> }) =>
+  (r.body.error as { message?: string } | undefined)?.message;
 const setCert = (n: string) =>
   prisma.company.update({ where: { id: A.id }, data: { eisCertNumber: n } });
 
@@ -113,7 +115,11 @@ describe('cancelling a document BIR refused (D-004)', () => {
       const id = await issue();
       await sent(id, status, outcome);
       // While the number is still the wrong one, nothing changes.
-      expect(code(await cancel(id)), `${status} before`).toBe('CANCEL_NOT_ALLOWED');
+      const refused = await cancel(id);
+      expect(code(refused), `${status} before`).toBe('CANCEL_NOT_ALLOWED');
+      // BIR never took it: say what to do, not "BIR has it, issue a credit memo".
+      expect(message(refused)).toContain('correct it under Settings');
+      expect(message(refused)).not.toContain('already received');
       const doc = await prisma.eisDocument.findFirstOrThrow({ where: { documentId: id } });
       await prisma.alert.create({
         data: {
@@ -146,7 +152,9 @@ describe('cancelling a document BIR refused (D-004)', () => {
       const id = await issue();
       await sent(id, status, outcome);
       await setCert(RIGHT);
-      expect(code(await cancel(id)), `${status}/${outcome}`).toBe('CANCEL_NOT_ALLOWED');
+      const refused = await cancel(id);
+      expect(code(refused), `${status}/${outcome}`).toBe('CANCEL_NOT_ALLOWED');
+      expect(message(refused)).toContain('already received');
     }
   });
 

@@ -1,7 +1,7 @@
 /** One BIR e-document for each transaction class on an invoice or memo (data-model §6). */
 import { randomInt } from 'node:crypto';
 import { eisContentHash, type DocumentType, type TenantClient } from '@eirs/db';
-import { Dec, Money, uuidv7 } from '@eirs/shared';
+import { AppError, Dec, Money, uuidv7 } from '@eirs/shared';
 
 const EIS_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 
@@ -111,42 +111,46 @@ export async function cancelEisDocuments(
 }
 
 /**
- * May an invoice or memo still be cancelled, as far as BIR is concerned? Yes while nothing has
+ * Refuses (CANCEL_NOT_ALLOWED) unless BIR allows the cancelling. It does while nothing has
  * been sent. Also when what was sent can never be accepted: its unique ID carries an EIS
  * certificate number the company no longer has (BIR refuses it, ERR006, however often it is sent),
  * and BIR neither took it nor may still be holding it. The caller locks the invoice row, which
  * the sender locks too before it takes a document.
  */
-export async function birAllowsCancel(
+export async function assertBirAllowsCancel(
   tx: Pick<TenantClient, 'eisDocument' | 'transmission' | 'company'>,
   companyId: string,
   documentType: DocumentType,
   documentId: string,
-): Promise<boolean> {
+): Promise<void> {
   const docs = await tx.eisDocument.findMany({
     where: { documentType, documentId },
     select: { id: true, status: true, eisUniqueId: true },
   });
   const started = docs.filter((d) => d.status !== 'pending');
-  if (started.length === 0) return true;
-  const company = await tx.company.findUniqueOrThrow({
-    where: { id: companyId },
-    select: { eisCertNumber: true },
-  });
-  const cert = company.eisCertNumber;
-  if (!cert) return false;
-  const neverAccepted = started.every(
-    (d) =>
-      (d.status === 'retrying' || d.status === 'failed_needs_action') &&
-      // YYYYMMDD + certificate number (8) + 8 random characters.
-      d.eisUniqueId.slice(8, 16) !== cert,
+  if (started.length === 0) return;
+  const failing = started.every(
+    (d) => d.status === 'retrying' || d.status === 'failed_needs_action',
   );
-  if (!neverAccepted) return false;
   const maybeThere = await tx.transmission.count({
     where: {
       eisDocumentId: { in: started.map((d) => d.id) },
       status: { in: ['sent', 'accepted', 'duplicate', 'unknown'] },
     },
   });
-  return maybeThere === 0;
+  // The standard message: BIR has it, or may have it.
+  if (!failing || maybeThere > 0) throw new AppError('CANCEL_NOT_ALLOWED');
+  const company = await tx.company.findUniqueOrThrow({
+    where: { id: companyId },
+    select: { eisCertNumber: true },
+  });
+  const cert = company.eisCertNumber;
+  // YYYYMMDD + certificate number (8) + 8 random characters.
+  if (!cert || started.some((d) => d.eisUniqueId.slice(8, 16) === cert)) {
+    throw new AppError(
+      'CANCEL_NOT_ALLOWED',
+      undefined,
+      'BIR has not accepted this document. If your EIS certificate number was wrong, correct it under Settings → Company, then cancel. Otherwise fix what BIR refused and send it again.',
+    );
+  }
 }

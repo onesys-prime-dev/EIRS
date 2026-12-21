@@ -21,7 +21,7 @@ import { CONFIG, type AppConfig } from '../../config.js';
 import { loadTaxContext } from '../tax/tax-context.js';
 import { lockDraft, type Actor } from './drafts.service.js';
 import {
-  birAllowsCancel,
+  assertBirAllowsCancel,
   cancelEisDocuments,
   createEisDocuments,
   lockEisDocuments,
@@ -472,9 +472,7 @@ export class InvoiceService {
           throw new AppError('NOT_FOUND');
         }
         if (row.status === 'cancelled') throw new AppError('DOCUMENT_ALREADY_CANCELLED');
-        if (!(await birAllowsCancel(tx, companyId, 'invoice', id))) {
-          throw new AppError('CANCEL_NOT_ALLOWED');
-        }
+        await assertBirAllowsCancel(tx, companyId, 'invoice', id);
         const memos = await tx.memo.count({ where: { invoiceId: id, status: 'issued' } });
         if (memos > 0) {
           throw new AppError('CONFLICT', undefined, 'Cancel its credit memos first.');

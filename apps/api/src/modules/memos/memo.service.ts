@@ -18,7 +18,7 @@ import { AuditService } from '../../common/audit.service.js';
 import { CONFIG, type AppConfig } from '../../config.js';
 import type { Actor } from '../invoices/drafts.service.js';
 import {
-  birAllowsCancel,
+  assertBirAllowsCancel,
   cancelEisDocuments,
   createEisDocuments,
   lockEisDocuments,
@@ -257,9 +257,7 @@ export class MemoService {
           SELECT status, serial_no FROM memos
           WHERE id = ${id} AND company_id = ${companyId} FOR UPDATE`;
         if (row!.status === 'cancelled') throw new AppError('DOCUMENT_ALREADY_CANCELLED');
-        if (!(await birAllowsCancel(tx, companyId, 'memo', id))) {
-          throw new AppError('CANCEL_NOT_ALLOWED');
-        }
+        await assertBirAllowsCancel(tx, companyId, 'memo', id);
 
         const now = new Date();
         // Nothing is left to send, and nothing left to ask of anyone about sending it.
