@@ -1,6 +1,6 @@
 import { Controller, Get, HttpCode, Inject, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
-import { verifyChain, type PrismaClient } from '@eirs/db';
+import { raiseChainAlert, verifyChain, type PrismaClient } from '@eirs/db';
 import { PRISMA } from '../../config.js';
 import { AuditService } from '../../common/audit.service.js';
 import { companyId } from '../../common/context.js';
@@ -88,6 +88,7 @@ export class AuditController {
         after: { ...result },
       }),
     );
+    if (!result.ok) await raiseChainAlert(this.base, companyId(), result.brokenAt, new Date());
     return result;
   }
 }

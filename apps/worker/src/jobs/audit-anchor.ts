@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import {
   createAnchor,
   PLATFORM_KEY,
+  raiseChainAlert,
   verifyChain,
   type AnchorRecord,
   type PrismaClient,
@@ -44,6 +45,7 @@ export async function runAuditAnchor(
     const check = await verifyChain(db, companyKey === PLATFORM_KEY ? null : companyKey);
     if (!check.ok) {
       problems.push({ companyKey, reason: check.reason ?? 'chain broken', at: check.brokenAt });
+      await raiseChainAlert(db, companyKey, check.brokenAt, opts.now ?? new Date());
       continue;
     }
     const a = await createAnchor(db, companyKey, cfg.anchorKey, `file:anchors-${day}.jsonl`);

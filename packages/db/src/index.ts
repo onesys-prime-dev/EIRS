@@ -19,4 +19,5 @@ export * from './webhooks.js';
 export * from './bir-credentials.js';
 export * from './bir-sessions.js';
 export * from './document-alerts.js';
+export * from './chain-alerts.js';
 export * from './system-audit.js';

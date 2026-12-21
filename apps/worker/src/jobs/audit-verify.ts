@@ -1,4 +1,10 @@
-import { verifyAnchor, verifyChain, PLATFORM_KEY, type PrismaClient } from '@eirs/db';
+import {
+  raiseChainAlert,
+  verifyAnchor,
+  verifyChain,
+  PLATFORM_KEY,
+  type PrismaClient,
+} from '@eirs/db';
 import type { WorkerConfig } from '../config.js';
 
 export interface ChainProblem {
@@ -10,7 +16,8 @@ export interface ChainProblem {
 /**
  * audit-verify (daily 01:30 PHT, and on demand; SEC-AL-2, AL-3): recomputes every chain, then
  * checks the latest anchor of each: its signature, and that the row it names still has the same
- * hash. The second check catches a chain rebuilt by someone with full database rights.
+ * hash. The second check catches a chain rebuilt by someone with full database rights. Each chain
+ * that fails either check gets a SEV-1 alert.
  */
 export async function runAuditVerify(
   db: PrismaClient,
@@ -52,5 +59,6 @@ export async function runAuditVerify(
       problems.push({ companyKey, reason: 'row differs from the signed anchor', at: record.seq });
     }
   }
+  for (const x of problems) await raiseChainAlert(db, x.companyKey, x.at, new Date());
   return { checked: heads.length, problems };
 }

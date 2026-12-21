@@ -161,6 +161,11 @@ describe('audit-verify', () => {
         ${Buffer.alloc(32, 1)}, ${Buffer.alloc(32, 2)})`;
     const r = await runAuditVerify(db, cfg, { keys: [id] });
     expect(r.problems.map((p) => p.reason)).toContain('link to previous row broken');
+    // It is raised as an alert the company sees, once however often the check runs.
+    await runAuditVerify(db, cfg, { keys: [id] });
+    const alerts = await db.alert.findMany({ where: { companyId: id } });
+    expect(alerts.map((a) => [a.type, a.severity])).toEqual([['audit_chain_broken', 'SEV1']]);
+    expect(alerts[0]!.message).toContain('at entry 2');
   });
 });
 
