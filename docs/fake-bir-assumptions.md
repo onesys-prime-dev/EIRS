@@ -73,3 +73,4 @@ E06 and E13 (key expiry), E07 (IP allowlist, production only), E08 (locked sandb
 | `POST /__control/apps/{applicationId}/callback {"url"}` | Turn the callback on (or off with `null`) |
 | `GET /__control/public-key` | BIR's public key (PEM) |
 | `POST /__control/reset` | Clear sessions, submissions, registrations and mode |
+| A-23 | One invoice line can fall into two classes (a Senior Citizen, PWD or Solo Parent discount makes part of a VATable item VAT-exempt). It is then listed in both e-documents, each with its own share as `Amount` and `VatAmt`, the class's `TaxType`, and the whole line's `Qty` and `UnitPrice`, so `Qty × UnitPrice` need not equal `Amount` | JSON v2.1 has one `TransClass` per e-document; how to show a split line is not in the research | Certification test cases for discounted sales |

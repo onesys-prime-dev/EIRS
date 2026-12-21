@@ -19,6 +19,7 @@ import {
 } from '@eirs/db';
 import { uuidv7 } from '@eirs/shared';
 import { BirContext } from './context.js';
+import { loadEDocument } from './documents.js';
 import { runHealth, runQueueAgeAlerts } from './health.js';
 import { runResults } from './results.js';
 import { runSend } from './sender.js';
@@ -739,5 +740,143 @@ describe('the indicator and age alerts', () => {
     const f = await makeCompany();
     await makeInvoice(f, { ageHours: 60, status: 'cancelled' });
     expect(await runQueueAgeAlerts(ctx)).toBe(0);
+  });
+});
+
+/**
+ * A sale with a Senior Citizen, PWD or Solo Parent discount: the item is normally VATable, but the
+ * discounted part is VAT-exempt. `diners: 2` is a group meal where only one of two qualifies.
+ */
+async function makeDiscounted(f: Fixture, diners: 1 | 2) {
+  f.n++;
+  const invoiceId = uuidv7();
+  const when = new Date(Date.now() - 60_000);
+  const shared = diners === 2;
+  const money = {
+    vatableAmount: shared ? '100.00' : '0.00',
+    vatAmount: shared ? '12.00' : '0.00',
+    exemptAmount: '80.00',
+    zeroRatedAmount: '0.00',
+  };
+  const total = shared ? '192.00' : '80.00';
+  const inv = {
+    id: invoiceId,
+    companyId: f.companyId,
+    branchId: f.branchId,
+    docType: 'INVOICE' as const,
+    serialNumber: BigInt(f.n),
+    serialNo: `SI-${String(f.n).padStart(8, '0')}`,
+    source: 'screen' as const,
+    saleAt: when,
+    issuedAt: when,
+    sellerRegisteredName: 'Sample Sender Co',
+    sellerTin: f.tin,
+    sellerBranchCode: '00000',
+    sellerAddress: 'Line, City, Province 1000',
+    sellerVatRegistered: true,
+    seriesFrom: 'SI-00000001',
+    buyerName: 'Walk-in Customer',
+    grossAmount: shared ? '224.00' : '112.00',
+    regularDiscount: '0.00',
+    specialDiscount: '20.00',
+    vatRemoved: '12.00',
+    vatableSales: money.vatableAmount,
+    vatAmount: money.vatAmount,
+    vatExemptSales: money.exemptAmount,
+    zeroRatedSales: '0.00',
+    totalAmountDue: total,
+    vatRate: '0.120000',
+    softwareVersion: '0.1.0',
+    softwareRelease: 'test',
+    createdAt: when,
+  };
+  const item = {
+    id: uuidv7(),
+    companyId: f.companyId,
+    invoiceId,
+    lineNo: 1,
+    description: 'Meal',
+    unit: 'pc',
+    qty: shared ? '2.0000' : '1.0000',
+    unitPrice: '112.0000',
+    priceIncludesVat: true,
+    taxType: 'VATABLE' as const,
+    lineDiscount: '0.00',
+    specialDiscount: '20.00',
+    ...money,
+    lineTotal: total,
+  };
+  const hash = invoiceContentHash(inv, [item], []);
+  await db.invoice.create({ data: { ...inv, contentHash: hash } });
+  await db.invoiceItem.create({ data: item });
+  const classes = [
+    ...(shared ? [{ transClass: '01', sales: '100.00', vat: '12.00', total: '112.00' }] : []),
+    { transClass: '03', sales: '80.00', vat: '0.00', total: '80.00' },
+  ];
+  const ids: string[] = [];
+  for (const c of classes) {
+    const eisId = uuidv7();
+    const eisUniqueId = `${phDatetime(new Date()).slice(0, 8)}${ACC}${randomBytes(4).toString('hex').toUpperCase()}`;
+    await db.eisDocument.create({
+      data: {
+        id: eisId,
+        companyId: f.companyId,
+        documentType: 'invoice',
+        documentId: invoiceId,
+        transClass: c.transClass,
+        eisUniqueId,
+        salesAmount: c.sales,
+        vatAmount: c.vat,
+        totalAmount: c.total,
+        contentHash: eisContentHash({
+          documentType: 'invoice',
+          documentHash: hash.toString('hex'),
+          eisUniqueId,
+          transClass: c.transClass,
+          sales: c.sales,
+          vat: c.vat,
+          total: c.total,
+        }),
+        createdAt: new Date(),
+      },
+    });
+    ids.push(eisId);
+  }
+  return { ids };
+}
+
+describe('discounted sales (D-006)', () => {
+  it('sends and registers a sale that became wholly VAT-exempt', async () => {
+    const f = await makeCompany();
+    const { ids } = await makeDiscounted(f, 1);
+    await runSend(ctx);
+    expect((await eis(ids[0]!)).status).toBe('received');
+    await makeBatchesDue(f.companyId);
+    await runResults(ctx);
+    expect((await eis(ids[0]!)).status).toBe('registered');
+
+    const loaded = await loadEDocument(db, ring, await eis(ids[0]!));
+    if (!loaded.ok) throw new Error(loaded.detail);
+    expect(loaded.input.lines).toEqual([
+      expect.objectContaining({ lineNo: 1, amount: '80.00', vatAmount: '0.00', taxType: 'E' }),
+    ]);
+  });
+
+  it('puts each part of a shared line in its own class, adding up to the totals', async () => {
+    const f = await makeCompany();
+    const { ids } = await makeDiscounted(f, 2);
+    await runSend(ctx);
+    for (const id of ids) expect((await eis(id)).status).toBe('received');
+    await makeBatchesDue(f.companyId);
+    await runResults(ctx);
+    const rows = await Promise.all(ids.map(eis));
+    expect(rows.map((r) => r.status)).toEqual(['registered', 'registered']);
+    for (const row of rows) {
+      const loaded = await loadEDocument(db, ring, row);
+      if (!loaded.ok) throw new Error(loaded.detail);
+      expect(loaded.input.lines).toHaveLength(1);
+      expect(loaded.input.lines[0]!.amount).toBe(row.salesAmount.toFixed(2));
+      expect(loaded.input.lines[0]!.vatAmount).toBe(row.vatAmount.toFixed(2));
+    }
   });
 });

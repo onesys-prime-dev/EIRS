@@ -17,7 +17,7 @@ export type Loaded =
   | { ok: false; reason: 'changed' | 'missing' | 'unsupported'; detail: string };
 
 const CLASS_OF = { VATABLE: '01', ZERO_RATED: '02', EXEMPT: '03' } as const;
-const TAX_CODE = { VATABLE: 'V', ZERO_RATED: 'Z', EXEMPT: 'E' } as const;
+const TAX_CODE_OF_CLASS = { '01': 'V', '02': 'Z', '03': 'E' } as const;
 
 const ZERO_PREV = '0'.repeat(24);
 
@@ -34,27 +34,37 @@ interface Line {
   zeroRatedAmount: { toFixed(digits: number): string };
 }
 
+/**
+ * The lines of one class. A line belongs to every class it has money in, not only to the class of
+ * the item: a Senior Citizen, PWD or Solo Parent discount makes (part of) a VATable item
+ * VAT-exempt, so one line can appear in two e-documents, each with its own share. A line with no
+ * money at all (given free) stays with the class of the item.
+ */
 function linesFor(items: readonly Line[], transClass: string): EDocLine[] {
-  return items
-    .filter((i) => CLASS_OF[i.taxType] === transClass)
-    .map((i) => {
-      const amount =
-        transClass === '01'
-          ? i.vatableAmount
-          : transClass === '02'
-            ? i.zeroRatedAmount
-            : i.exemptAmount;
-      return {
+  const shares = (i: Line) => ({
+    '01': i.vatableAmount.toFixed(2),
+    '02': i.zeroRatedAmount.toFixed(2),
+    '03': i.exemptAmount.toFixed(2),
+  });
+  const isZero = (v: string) => /^-?0+\.00$/.test(v);
+  return items.flatMap((i) => {
+    const share = shares(i);
+    const amount = share[transClass as keyof typeof share];
+    const free = Object.values(share).every(isZero);
+    if (free ? CLASS_OF[i.taxType] !== transClass : isZero(amount)) return [];
+    return [
+      {
         lineNo: i.lineNo,
         description: i.description,
         unit: i.unit,
         qty: i.qty.toFixed(4),
         unitPrice: i.unitPrice.toFixed(4),
-        amount: amount.toFixed(2),
+        amount,
         vatAmount: transClass === '01' ? i.vatAmount.toFixed(2) : '0.00',
-        taxType: TAX_CODE[i.taxType],
-      };
-    });
+        taxType: TAX_CODE_OF_CLASS[transClass as keyof typeof TAX_CODE_OF_CLASS],
+      },
+    ];
+  });
 }
 
 export async function loadEDocument(
