@@ -4,16 +4,17 @@
  * encrypted while kept and gone after 7 days. All data is made up.
  */
 /* eslint-disable security/detect-non-literal-fs-filename -- the temporary folder of this test */
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { canonicalJson } from '@eirs/crypto';
 import { SCOPED_MODELS } from '@eirs/db';
+import { uuidv7 } from '@eirs/shared';
 import { SESSION_COOKIE } from './common/cookies.js';
 import { ExportService } from './modules/exports/export.service.js';
-import { NOT_EXPORTED, TABLES } from './modules/exports/tables.js';
+import { HEX_COLUMNS, isSearchIndex, NOT_EXPORTED, TABLES } from './modules/exports/tables.js';
 import {
   app,
   base,
@@ -92,6 +93,36 @@ async function waitFor(c: Client, id: string) {
   throw new Error('the export did not finish');
 }
 
+/** What the worker leaves behind once a company's e-documents have gone to BIR. */
+async function sentToBir(companyId: string) {
+  const doc = await prisma.eisDocument.findFirstOrThrow({ where: { companyId } });
+  const batchId = uuidv7();
+  await prisma.transmissionBatch.create({
+    data: {
+      id: batchId,
+      companyId,
+      environment: 'fake',
+      submitId: `EXP${randomBytes(8).toString('hex')}`,
+      docCount: 1,
+      requestSha256: randomBytes(32),
+      submittedAt: new Date(),
+      // Far ahead, so no other test's worker asks about it.
+      nextInquiryAt: new Date('2100-01-01T00:00:00Z'),
+    },
+  });
+  await prisma.transmission.create({
+    data: {
+      id: uuidv7(),
+      companyId,
+      eisDocumentId: doc.id,
+      batchId,
+      attemptNo: 1,
+      payloadSha256: randomBytes(32),
+      sentAt: new Date(),
+    },
+  });
+}
+
 async function company(label: string) {
   const c = await makeCompany(label);
   const u = await makeUser(`${label}-admin`, [{ companyId: c.id, role: 'client_admin' }]);
@@ -152,11 +183,48 @@ beforeAll(async () => {
   B = b.company;
   otherSerialName = 'exb Buyer Corporation';
   encoderUser = await makeUser('exa-encoder', [{ companyId: A.id, role: 'encoder' }]);
+  await sentToBir(A.id);
+  // A draft that was never issued, with a buyer TIN and a discount claim.
+  const product = await prisma.product.findFirstOrThrow({ where: { companyId: A.id } });
+  const saved = await admin.req('POST', '/api/drafts', {
+    branchId: A.branchId,
+    buyerName: 'Kept Draft Buyer',
+    buyerTin: '333444555',
+    lines: [{ productId: product.id, qty: '1' }],
+    claims: [
+      {
+        category: 'SC',
+        idType: 'OSCA ID',
+        idNumber: 'DRAFT-SC-1',
+        holderName: 'Draft Holder',
+        lineNos: [1],
+      },
+    ],
+  });
+  expect(saved.body.error).toBeUndefined();
 }, 60_000);
 
 afterAll(stopApp);
 
 describe('full export', () => {
+  it('has a rule for every binary column, so a sent document cannot break it', async () => {
+    const rows = await prisma.$queryRaw<{ t: string; c: string }[]>`
+      SELECT table_name AS t, column_name AS c FROM information_schema.columns
+      WHERE table_schema = DATABASE() AND data_type IN
+        ('binary', 'varbinary', 'blob', 'mediumblob', 'longblob', 'tinyblob')`;
+    const unhandled: string[] = [];
+    for (const spec of TABLES) {
+      for (const r of rows.filter((x) => String(x.t) === spec.name)) {
+        const column = String(r.c);
+        if (spec.omit?.includes(column) || isSearchIndex(column)) continue;
+        if (spec.columns && !spec.columns.includes(column)) continue;
+        if (column.endsWith('_enc') || HEX_COLUMNS.has(column)) continue;
+        unhandled.push(`${spec.name}.${column}`);
+      }
+    }
+    expect(unhandled).toEqual([]);
+  });
+
   it('covers every company table, or says why not', () => {
     const covered = new Set([...TABLES.map((t) => t.model), ...Object.keys(NOT_EXPORTED)]);
     expect([...SCOPED_MODELS].filter((m) => !covered.has(m))).toEqual([]);

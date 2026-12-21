@@ -87,7 +87,7 @@ export const NOT_EXPORTED: Readonly<Record<string, string>> = {
 };
 
 /** Fingerprints that are part of the record: written as hex. Named one by one. */
-const HEX = new Set([
+export const HEX_COLUMNS: ReadonlySet<string> = new Set([
   'content_hash',
   'request_hash',
   'prev_hash',
@@ -95,6 +95,8 @@ const HEX = new Set([
   'signature',
   'sha256',
   'file_sha256',
+  'request_sha256',
+  'payload_sha256',
 ]);
 
 /** Keyed search indexes of TINs: of no use to anyone but this installation. */
@@ -139,7 +141,7 @@ export function exportRow(
           })
         : null;
     } else if (value instanceof Uint8Array) {
-      if (!HEX.has(column)) {
+      if (!HEX_COLUMNS.has(column)) {
         throw new Error(`Export: no rule for the binary column ${spec.name}.${column}`);
       }
       out[column] = Buffer.from(value).toString('hex');
