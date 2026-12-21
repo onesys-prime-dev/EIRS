@@ -110,13 +110,13 @@ Session cookie + CSRF header on changes. All responses `Cache-Control: no-store`
 | GET | `/api/invoices/:id` | `invoice.view` | Lines, claims (ID number masked), e-documents, cancellation, and whether the record still matches its fingerprint. Transmissions and memos arrive with Steps 4 and 6 |
 | GET | `/api/invoices/:id/pdf` | `document.download` | First download is the original, later ones are marked REPRINT. Audited |
 | POST | `/api/invoices/:id/email` | `document.download` | `{ to }`; sends the original PDF. Not for cancelled invoices. Audited |
-| POST | `/api/invoices/:id/cancel` | `invoice.cancel` | Reason required; only while BIR does not have it and cannot get it (nothing sent, or sent with a certificate number that is no longer the company's: system-design §7.2) |
+| POST | `/api/invoices/:id/cancel` | `invoice.cancel` | Reason required; only while BIR does not have it and cannot get it (nothing sent, every try failed before BIR took anything, or sent with a certificate number that is no longer the company's: system-design §7.2) |
 | GET, POST | `/api/replacements` | `invoice.replace_manual` | List for reconciliation; POST enters a manual invoice and issues its e-invoice in one step (`manualInvoiceNo`, `manualInvoiceDate` and the draft fields) |
 | GET, POST | `/api/replacements/options`, `/api/replacements/preview` | `invoice.replace_manual` | The editor's branch list and live totals, at the rates of the sale date |
 | POST | `/api/invoices/:id/memos/preview` | `memo.issue` | What the lines would credit; saves nothing |
 | POST | `/api/invoices/:id/memos` | `memo.issue` | Credit memo: each line a quantity or an amount; optional `expectedTotal`. Increases use a new invoice (`referencesInvoiceId` on the draft) |
 | GET | `/api/memos[/:id]`, `/api/memos/:id/pdf` | `invoice.view` / `document.download` | |
-| POST | `/api/memos/:id/cancel` | `invoice.cancel` | Reason required; only while nothing has been sent to BIR |
+| POST | `/api/memos/:id/cancel` | `invoice.cancel` | Reason required; same rule as cancelling an invoice |
 | GET | `/api/sales`, `/api/sales/summary?from=&to=&period=day|month&branchId=` | `sales.view` | Invoices and memos together; memos are negative |
 
 ### Reports, audit, transmissions, status

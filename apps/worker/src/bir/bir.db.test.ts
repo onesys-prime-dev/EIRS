@@ -333,6 +333,43 @@ describe('sending', () => {
     expect(await db.transmission.count({ where: { eisDocumentId: eisId } })).toBe(1);
   });
 
+  it('records a failed sign-in as not sent, and tries again on the usual schedule', async () => {
+    const f = await makeCompany();
+    const { eisId } = await makeInvoice(f);
+    await control('mode', { kind: 'error', target: 'auth', times: 1 });
+    const s = await runSend(ctx);
+    expect([s.sent, s.retrying]).toEqual([0, 1]);
+    expect((await eis(eisId)).status).toBe('retrying');
+    const t = await db.transmission.findFirstOrThrow({ where: { eisDocumentId: eisId } });
+    expect(t.status).toBe('error');
+    expect(t.resultCode).toBe('NOT_SENT');
+  });
+
+  it('records BIR being unreachable as not sent, even with a session already held', async () => {
+    const f = await makeCompany();
+    await makeInvoice(f);
+    await runSend(ctx); // signs in; the session is held for hours
+    const { eisId } = await makeInvoice(f);
+    const gone = new FakeBir({ applications: [], registeredTins: [] });
+    const port = await gone.listen(0);
+    await gone.close();
+    const realFetch = globalThis.fetch;
+    // The same client, with BIR's address no longer answering.
+    globalThis.fetch = (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      url.port = String(port);
+      return realFetch(url, init);
+    };
+    try {
+      expect((await runSend(ctx)).retrying).toBe(1);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    expect((await eis(eisId)).status).toBe('retrying');
+    const t = await db.transmission.findFirstOrThrow({ where: { eisDocumentId: eisId } });
+    expect([t.status, t.resultCode]).toEqual(['error', 'NOT_SENT']);
+  });
+
   it('sends again with the same unique ID when BIR says the batch never arrived', async () => {
     const f = await makeCompany();
     const { eisId, eisUniqueId } = await makeInvoice(f);

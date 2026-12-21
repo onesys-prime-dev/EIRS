@@ -46,6 +46,7 @@ async function sent(
   documentId: string,
   status: 'retrying' | 'failed_needs_action' | 'received' | 'registered',
   outcome: 'rejected' | 'error' | 'sent' | 'accepted' | 'unknown',
+  resultCode: string | null = null,
 ) {
   const doc = await prisma.eisDocument.findFirstOrThrow({ where: { documentId } });
   await prisma.eisDocument.update({ where: { id: doc.id }, data: { status, attempts: 1 } });
@@ -68,9 +69,10 @@ async function sent(
       companyId: A.id,
       eisDocumentId: doc.id,
       batchId,
-      attemptNo: 1,
+      attemptNo: (await prisma.transmission.count({ where: { eisDocumentId: doc.id } })) + 1,
       payloadSha256: randomBytes(32),
       status: outcome,
+      resultCode,
       sentAt: new Date(),
     },
   });
@@ -162,6 +164,35 @@ describe('cancelling a document BIR refused (D-004)', () => {
     const id = await issue(RIGHT);
     await sent(id, 'failed_needs_action', 'rejected');
     expect(code(await cancel(id))).toBe('CANCEL_NOT_ALLOWED');
+  });
+
+  it('works while every try failed before BIR took anything', async () => {
+    for (const [status, code_] of [
+      ['retrying', 'NOT_SENT'],
+      ['failed_needs_action', 'E07'],
+    ] as const) {
+      const id = await issue(RIGHT);
+      await sent(id, status, 'error', code_);
+      expect((await cancel(id)).status, `${status}/${code_}`).toBe(200);
+    }
+    // BIR may have it after its own error, a repeated submission or an answer we could not read.
+    for (const code_ of ['E99', 'E14', 'protocol']) {
+      const id = await issue(RIGHT);
+      await sent(id, 'retrying', 'error', code_);
+      expect(code(await cancel(id)), code_).toBe('CANCEL_NOT_ALLOWED');
+    }
+    // One try that may have arrived is enough to refuse, whatever came later.
+    const id = await issue(RIGHT);
+    await sent(id, 'retrying', 'unknown');
+    await sent(id, 'retrying', 'error', 'NOT_SENT');
+    expect(code(await cancel(id))).toBe('CANCEL_NOT_ALLOWED');
+    // A document we refused to send ourselves (no try at all) is kept for a person to look at.
+    const held = await issue(RIGHT);
+    await prisma.eisDocument.updateMany({
+      where: { documentId: held },
+      data: { status: 'failed_needs_action' },
+    });
+    expect(code(await cancel(held))).toBe('CANCEL_NOT_ALLOWED');
   });
 
   it('works the same way for a credit memo', async () => {

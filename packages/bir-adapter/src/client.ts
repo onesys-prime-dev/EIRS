@@ -148,10 +148,12 @@ export class BirClient {
     } catch (e) {
       const timedOut = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
       // The message never includes the request: it holds credentials.
-      throw new BirError(
+      const error = new BirError(
         timedOut ? 'BIR did not answer in time' : 'Could not reach BIR',
         timedOut ? 'timeout' : 'network',
       );
+      error.notSent = neverConnected(e);
+      throw error;
     }
     const text = await res.text().catch(() => '');
     type Body = { data?: unknown; errorCode?: unknown; errorMessage?: unknown };
@@ -183,6 +185,16 @@ export class BirClient {
     const s = this.session;
     if (!force && s && s.expiresAt.getTime() - this.now().getTime() > TOKEN_RENEW_MARGIN_MS)
       return s;
+    try {
+      return await this.signIn();
+    } catch (e) {
+      // Signing in carries no document: whatever went wrong, nothing was submitted.
+      if (e instanceof BirError) e.notSent = true;
+      throw e;
+    }
+  }
+
+  private async signIn(): Promise<BirSession> {
     const authKey = randomAuthKey();
     const data = publicEncrypt(
       { key: this.birKey, padding: constants.RSA_PKCS1_PADDING },
@@ -291,6 +303,26 @@ export class BirClient {
       return { state: 'completed', submitId, documents };
     });
   }
+}
+
+/**
+ * True when the request never left this machine: the name had no address, or no connection was
+ * made. With several addresses every one must have failed that way.
+ */
+function neverConnected(e: unknown): boolean {
+  const cause = e instanceof Error ? e.cause : undefined;
+  const causes: unknown[] = cause instanceof AggregateError ? cause.errors : [cause];
+  return (
+    causes.length > 0 &&
+    causes.every((c) => {
+      const x = c as { syscall?: unknown; code?: unknown } | null | undefined;
+      return (
+        x?.syscall === 'connect' ||
+        x?.syscall === 'getaddrinfo' ||
+        x?.code === 'UND_ERR_CONNECT_TIMEOUT'
+      );
+    })
+  );
 }
 
 /** A string or number as text; anything else (an object, null) as empty. */

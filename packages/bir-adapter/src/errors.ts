@@ -59,6 +59,9 @@ export function classifyResultCode(code: string): Action {
 }
 
 export class BirError extends Error {
+  /** Set when nothing reached BIR: the sign-in failed, or no connection was ever made. */
+  notSent = false;
+
   constructor(
     message: string,
     readonly kind: 'request' | 'network' | 'timeout' | 'protocol' | 'config',
@@ -78,6 +81,6 @@ export class BirError extends Error {
 
   /** True when a submit may have reached BIR even though we got no answer. */
   get replyLost(): boolean {
-    return this.kind === 'network' || this.kind === 'timeout';
+    return !this.notSent && (this.kind === 'network' || this.kind === 'timeout');
   }
 }

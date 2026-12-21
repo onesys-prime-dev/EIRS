@@ -171,6 +171,17 @@ describe('the BIR adapter against the fake BIR server', () => {
     expect(r.state === 'completed' && r.documents[0]?.code).toBe('SUC001');
   });
 
+  it('knows a request that never left from one whose answer was lost', async () => {
+    // Nothing listens here, so the sign-in cannot even connect.
+    const nowhere = client({ baseUrl: 'http://127.0.0.1:59321' });
+    const err = await nowhere
+      .submit(nowhere.newSubmitId(), [buildEDocument(doc(10))])
+      .catch((e: unknown) => e);
+    expect((err as BirError).notSent).toBe(true);
+    expect((err as BirError).replyLost).toBe(false);
+    expect((err as BirError).action).toBe('retry');
+  });
+
   it('times out when BIR does not answer', async () => {
     await fetch(`${base}/__control/mode`, {
       method: 'POST',

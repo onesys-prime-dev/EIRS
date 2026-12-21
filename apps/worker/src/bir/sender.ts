@@ -328,7 +328,8 @@ async function handleSubmitError(
     where: { batchId: batch.id, eisDocumentId: { in: docs.map((d) => d.id) }, status: 'sent' },
     data: {
       status: 'error',
-      resultCode: e.code ?? e.kind,
+      // NOT_SENT or an E-code says BIR took nothing, so the document may still be cancelled.
+      resultCode: e.notSent ? 'NOT_SENT' : (e.code ?? e.kind),
       resultMessage: e.message.slice(0, 500),
       resultAt: now,
     },

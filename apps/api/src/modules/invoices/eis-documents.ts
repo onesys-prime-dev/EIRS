@@ -111,11 +111,22 @@ export async function cancelEisDocuments(
 }
 
 /**
- * Refuses (CANCEL_NOT_ALLOWED) unless BIR allows the cancelling. It does while nothing has
- * been sent. Also when what was sent can never be accepted: its unique ID carries an EIS
- * certificate number the company no longer has (BIR refuses it, ERR006, however often it is sent),
- * and BIR neither took it nor may still be holding it. The caller locks the invoice row, which
- * the sender locks too before it takes a document.
+ * A try that certainly left BIR with nothing: it never got there, or BIR refused the whole request
+ * with an error code. Not E14 (BIR has that submission) nor E99 (BIR's own error: unknown).
+ */
+function neverTaken(t: { status: string; resultCode: string | null }): boolean {
+  if (t.status !== 'error' || !t.resultCode) return false;
+  if (t.resultCode === 'NOT_SENT') return true;
+  return /^E\d\d$/.test(t.resultCode) && t.resultCode !== 'E14' && t.resultCode !== 'E99';
+}
+
+/**
+ * Refuses (CANCEL_NOT_ALLOWED) unless BIR allows the cancelling. It does while the document has
+ * not reached BIR: nothing sent yet, or every try so far failed before BIR took anything. Also
+ * when what was sent can never be accepted: its unique ID carries an EIS certificate number the
+ * company no longer has (BIR refuses it, ERR006, however often it is sent), and BIR neither took
+ * it nor may still be holding it. The caller locks the invoice row, which the sender locks too
+ * before it takes a document.
  */
 export async function assertBirAllowsCancel(
   tx: Pick<TenantClient, 'eisDocument' | 'transmission' | 'company'>,
@@ -132,14 +143,19 @@ export async function assertBirAllowsCancel(
   const failing = started.every(
     (d) => d.status === 'retrying' || d.status === 'failed_needs_action',
   );
-  const maybeThere = await tx.transmission.count({
-    where: {
-      eisDocumentId: { in: started.map((d) => d.id) },
-      status: { in: ['sent', 'accepted', 'duplicate', 'unknown'] },
-    },
+  const tries = await tx.transmission.findMany({
+    where: { eisDocumentId: { in: started.map((d) => d.id) } },
+    select: { eisDocumentId: true, status: true, resultCode: true },
   });
+  const maybeThere = tries.some((t) =>
+    ['sent', 'accepted', 'duplicate', 'unknown'].includes(t.status),
+  );
   // The standard message: BIR has it, or may have it.
-  if (!failing || maybeThere > 0) throw new AppError('CANCEL_NOT_ALLOWED');
+  if (!failing || maybeThere) throw new AppError('CANCEL_NOT_ALLOWED');
+  // Each one was tried, and none of the tries got anything to BIR. (A document that failed our
+  // own checks has no try at all and stays: a changed record must not be quietly cancelled.)
+  const tried = started.every((d) => tries.some((t) => t.eisDocumentId === d.id));
+  if (tried && tries.every(neverTaken)) return;
   const company = await tx.company.findUniqueOrThrow({
     where: { id: companyId },
     select: { eisCertNumber: true },
