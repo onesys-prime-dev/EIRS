@@ -18,6 +18,8 @@ export interface WorkerConfig {
   /** Client-installed servers only, and only when a licence server is set. */
   license: { publicKey: KeyObject; serverUrl: string; installationId: string } | null;
   version: string;
+  /** The build (EIRS_RELEASE); 'dev' on a developer PC. */
+  release?: string;
   /** Set on a server where backups run (BACKUP_CHECK=on). */
   backupCheck?: boolean;
   /** Certificates whose end date is watched (CERT_CHECK_FILES). */
@@ -57,6 +59,7 @@ export function loadWorkerConfig(): WorkerConfig {
   return {
     license: licenseSettings(mode),
     version: process.env.EIRS_VERSION ?? '0.1.0',
+    release: process.env.EIRS_RELEASE ?? 'dev',
     backupCheck: process.env.BACKUP_CHECK === 'on',
     certFiles: parseCertFiles(process.env.CERT_CHECK_FILES),
     bir: birSettingsFromEnv(),

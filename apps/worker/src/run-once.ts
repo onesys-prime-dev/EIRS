@@ -12,6 +12,7 @@ const NAMES: JobName[] = [
   'field-key-rotate',
   'license-check',
   'backup-check',
+  'system-audit',
 ];
 const name = process.argv[2] as JobName | undefined;
 if (!name || !NAMES.includes(name)) {

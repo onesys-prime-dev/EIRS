@@ -12,6 +12,7 @@ import { pipeline } from 'node:stream/promises';
 import { createGunzip } from 'node:zlib';
 import mariadb, { type Connection } from 'mariadb';
 import { driverOptions, PLATFORM_KEY, verifyChain, type DbTarget, type RawDb } from '@eirs/db';
+import { uuidv7 } from '@eirs/shared';
 import { latestFull, root, type BinlogManifest, type FileManifest } from './backup.js';
 import { start, withOptionFile, withTempDir, type Tools } from './mysql.js';
 import { manifests, open } from './store.js';
@@ -119,6 +120,14 @@ export async function restore(o: RestoreOptions): Promise<RestoreReport> {
       : 0;
     await conn.query(`USE \`${target}\``);
     const checked = await verify(conn);
+    await note(conn, {
+      id: uuidv7(),
+      fullFrom: full.createdAt,
+      until: o.until?.toISOString() ?? null,
+      changeLogs: logs.length,
+      documents,
+      problems: checked.problems.length,
+    });
     return {
       fullFrom: full.createdAt,
       changeLogs: logs.length,
@@ -146,6 +155,18 @@ async function restoreFiles(folder: string, to: string, identity: string): Promi
     await pipeline(await open(dir, m, identity), createWriteStream(path, { flags: 'wx' }));
   }
   return newest.size;
+}
+
+/**
+ * Leaves a note in the restored database. The audit trail cannot be written yet (its triggers need
+ * the grants applied afterwards), so the worker records the restore when it starts on this data.
+ */
+async function note(conn: Connection, what: Record<string, unknown>): Promise<void> {
+  await conn.query(
+    `INSERT INTO system_settings (\`key\`, value, updated_at) VALUES ('restore.last', ?, UTC_TIMESTAMP(3))
+     ON DUPLICATE KEY UPDATE value = VALUES(value), updated_at = VALUES(updated_at)`,
+    [JSON.stringify(what)],
+  );
 }
 
 async function verify(conn: Connection): Promise<{ auditChains: number; problems: string[] }> {

@@ -1,4 +1,4 @@
-import type { PrismaClient } from '@eirs/db';
+import { auditBackupRuns, auditRestore, auditSoftwareVersion, type PrismaClient } from '@eirs/db';
 import { BirContext } from '../bir/context.js';
 import { runHealth, runQueueAgeAlerts } from '../bir/health.js';
 import { runResults } from '../bir/results.js';
@@ -24,6 +24,7 @@ export type JobName =
   | 'field-key-rotate'
   | 'license-check'
   | 'backup-check'
+  | 'system-audit'
   | 'cert-check'
   | 'key-age'
   | 'bir-send'
@@ -87,6 +88,22 @@ export async function runJob(name: JobName, db: PrismaClient, cfg: WorkerConfig)
       if (!cfg.license) return;
       const r = await runLicenseCheck(db, { ...cfg.license, version: cfg.version });
       logger.info({ job: name, ...r, ms: Date.now() - started }, 'job done');
+      return;
+    }
+    case 'system-audit': {
+      // Restores, version changes and backup runs, into the audit trail (module 11).
+      const restored = await auditRestore(db);
+      const version = await auditSoftwareVersion(db, {
+        version: cfg.version,
+        release: cfg.release ?? 'dev',
+      });
+      const backups = await auditBackupRuns(db);
+      if (restored || version || backups > 0) {
+        logger.info(
+          { job: name, restored, version, backups, ms: Date.now() - started },
+          'job done',
+        );
+      }
       return;
     }
     case 'backup-check': {

@@ -38,6 +38,11 @@ const scheduler = new Scheduler(
       run: () => runJob('backup-check', db, cfg),
     },
     {
+      name: 'system-audit',
+      next: (n) => new Date(Math.floor(n.getTime() / 3600_000) * 3600_000 + 3600_000),
+      run: () => runJob('system-audit', db, cfg),
+    },
+    {
       name: 'webhook-deliver',
       next: (n) => new Date(n.getTime() + 10_000),
       run: () => runJob('webhook-deliver', db, cfg),
@@ -77,6 +82,10 @@ const scheduler = new Scheduler(
 );
 scheduler.start();
 logger.info('EIRS worker started');
+// At once after a start, so an update or a roll-back is on record with the right time.
+runJob('system-audit', db, cfg).catch((e: unknown) =>
+  logger.error({ job: 'system-audit', err: String(e) }, 'job failed'),
+);
 
 // The container's health check reads this file: it is fresh only while the process is running.
 const heartbeat = () =>

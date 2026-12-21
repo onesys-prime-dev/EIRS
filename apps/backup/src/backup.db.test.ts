@@ -157,6 +157,11 @@ describe('backup and restore', () => {
     expect(report.auditChains).toBeGreaterThan(0);
     expect(report.documents).toBe(1);
     expect(await readFile(join(out, 'invoices', 'a.pdf'), 'utf8')).toBe('first document');
+    // The restored data says it was restored, for the worker to put in the trail.
+    const [mark] = await admin.query<{ value: string }[]>(
+      `SELECT value FROM ${target}.system_settings WHERE \`key\` = 'restore.last'`,
+    );
+    expect(JSON.parse(mark!.value)).toMatchObject({ changeLogs: report.changeLogs, documents: 1 });
     // The triggers came with it: the restored audit trail is still append-only.
     await expect(
       admin.query(`DELETE FROM ${target}.audit_logs WHERE entity_id = ?`, [before]),
