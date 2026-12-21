@@ -115,10 +115,14 @@ export class LicenseService {
     this.cached = null;
   }
 
-  /** The branch limit counts real companies only, not their test copies. */
-  async checkNewBranch(): Promise<void> {
+  /** The branch limit is about real companies only: a test copy neither counts nor is held by it. */
+  async checkNewBranch(companyId: string): Promise<void> {
     const { enforced, license } = await this.state();
     if (!enforced || !license) return;
+    const testCopy = await this.db.company.count({
+      where: { id: companyId, sandboxOf: { not: null } },
+    });
+    if (testCopy > 0) return;
     const branches = await this.db.branch.count({ where: { company: { sandboxOf: null } } });
     if (branches >= license.maxBranches) {
       throw new AppError(

@@ -159,7 +159,7 @@ export class CompanyController {
   @Post('branches')
   @RequirePermission('company.manage')
   async createBranch(@Body(new ZodPipe(BranchCreate)) b: z.infer<typeof BranchCreate>) {
-    await this.licenses.checkNewBranch();
+    await this.licenses.checkNewBranch(companyId());
     return this.tdb.get().$transaction(async (tx) => {
       const by = auth().user.id;
       const row = await tx.branch.create({

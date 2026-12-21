@@ -185,6 +185,21 @@ describe('licence', () => {
     expect((await newBranch('00001')).status).toBe(201);
     const over = await newBranch('00002');
     expect(over.body).toMatchObject({ error: { code: 'LICENSE_INVALID' } });
+
+    // A test copy of the company is not held by the limit.
+    const copy = await makeCompany('lic-copy');
+    await prisma.company.update({ where: { id: copy.id }, data: { sandboxOf: A.id } });
+    const user = await makeUser('lic-copy-admin', [{ companyId: copy.id, role: 'client_admin' }]);
+    const inCopy = await signIn(user, copy.id);
+    const added = await inCopy.req('POST', '/api/branches', {
+      branchCode: '00001',
+      name: 'Test branch',
+      addressLine: '1 Sample Street',
+      city: 'Makati',
+      province: 'Metro Manila',
+      zip: '1200',
+    });
+    expect(added.body.error).toBeUndefined();
     await load(license());
   });
 });
