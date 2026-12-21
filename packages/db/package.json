@@ -29,7 +29,7 @@
   "dependencies": {
     "@prisma/adapter-mariadb": "7.10.1",
     "@prisma/client": "7.10.1",
-    "mariadb": "3.5.4",
+    "mariadb": "3.5.5",
     "@eirs/shared": "workspace:*",
     "@eirs/crypto": "workspace:*"
   },
