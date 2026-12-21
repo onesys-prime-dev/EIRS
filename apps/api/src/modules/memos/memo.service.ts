@@ -11,7 +11,7 @@ import { creditShare, TaxInputError, type CreditShare } from '@eirs/tax-engine';
 import { AuditService } from '../../common/audit.service.js';
 import { CONFIG, type AppConfig } from '../../config.js';
 import type { Actor } from '../invoices/drafts.service.js';
-import { createEisDocuments } from '../invoices/eis-documents.js';
+import { birAllowsCancel, createEisDocuments } from '../invoices/eis-documents.js';
 import { ISSUE_TX } from '../invoices/invoice.service.js';
 import { lockSeries } from '../invoices/numbering.js';
 import type { MemoInput } from './memo.schema.js';
@@ -245,10 +245,9 @@ export class MemoService {
           SELECT status, serial_no FROM memos
           WHERE id = ${id} AND company_id = ${companyId} FOR UPDATE`;
         if (row!.status === 'cancelled') throw new AppError('DOCUMENT_ALREADY_CANCELLED');
-        const sent = await tx.eisDocument.count({
-          where: { documentType: 'memo', documentId: id, status: { not: 'pending' } },
-        });
-        if (sent > 0) throw new AppError('CANCEL_NOT_ALLOWED');
+        if (!(await birAllowsCancel(tx, companyId, 'memo', id))) {
+          throw new AppError('CANCEL_NOT_ALLOWED');
+        }
 
         const now = new Date();
         await tx.cancellation.create({

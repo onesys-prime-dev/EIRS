@@ -109,7 +109,7 @@ Session cookie + CSRF header on changes. All responses `Cache-Control: no-store`
 | GET | `/api/invoices/:id` | `invoice.view` | Lines, claims (ID number masked), e-documents, cancellation, and whether the record still matches its fingerprint. Transmissions and memos arrive with Steps 4 and 6 |
 | GET | `/api/invoices/:id/pdf` | `document.download` | First download is the original, later ones are marked REPRINT. Audited |
 | POST | `/api/invoices/:id/email` | `document.download` | `{ to }`; sends the original PDF. Not for cancelled invoices. Audited |
-| POST | `/api/invoices/:id/cancel` | `invoice.cancel` | Reason required; only while nothing has been sent to BIR |
+| POST | `/api/invoices/:id/cancel` | `invoice.cancel` | Reason required; only while BIR does not have it and cannot get it (nothing sent, or sent with a certificate number that is no longer the company's: system-design §7.2) |
 | GET, POST | `/api/replacements` | `invoice.replace_manual` | List for reconciliation; POST enters a manual invoice and issues its e-invoice in one step (`manualInvoiceNo`, `manualInvoiceDate` and the draft fields) |
 | GET, POST | `/api/replacements/options`, `/api/replacements/preview` | `invoice.replace_manual` | The editor's branch list and live totals, at the rates of the sale date |
 | POST | `/api/invoices/:id/memos/preview` | `memo.issue` | What the lines would credit; saves nothing |

@@ -195,9 +195,11 @@ async function settle(ctx: BirContext, b: TransmissionBatch, s: ResultSummary): 
         {
           code: doc.code,
           message:
-            action === 'fix_and_retry'
-              ? `BIR rejected a document (${doc.code}). A setting or key needs fixing, then send it again.`
-              : `BIR rejected a document (${doc.code}). Support needs to look at it.`,
+            doc.code === 'ERR006'
+              ? 'BIR rejected a document (ERR006): its ID carries another certificate number. Correct the number under Settings → Company, then cancel the document and issue it again.'
+              : action === 'fix_and_retry'
+                ? `BIR rejected a document (${doc.code}). A setting or key needs fixing, then send it again.`
+                : `BIR rejected a document (${doc.code}). Support needs to look at it.`,
           severity: action === 'fix_and_retry' ? 'SEV3' : 'SEV2',
           alertType: action === 'fix_and_retry' ? 'bir_setup_problem' : 'bir_rejected',
         },

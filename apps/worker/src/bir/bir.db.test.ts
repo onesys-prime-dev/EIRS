@@ -53,6 +53,14 @@ beforeAll(async () => {
     where: { status: 'submitted' },
     data: { nextInquiryAt: new Date('2100-01-01T00:00:00Z') },
   });
+  // The health job signs in for every company with a credential: revoke those of earlier runs
+  // (their keys cannot be opened anyway), or the job's test slows down until it times out.
+  await db.birCredential.updateMany({ where: { status: 'active' }, data: { status: 'revoked' } });
+  // Documents earlier runs left waiting would be taken up by every send: park those as well.
+  await db.eisDocument.updateMany({
+    where: { status: { in: ['pending', 'retrying', 'sending'] } },
+    data: { nextAttemptAt: new Date('2100-01-01T00:00:00Z') },
+  });
   ring = KeyRing.fromEnv(randomBytes(32).toString('base64'));
   bir = new FakeBir({
     applications: [
