@@ -1,6 +1,11 @@
+# The repository keeps only two branches, main and myBranch, so routine version updates are off
+# (a limit of 0 opens none). Security updates still open a pull request when a library has a known
+# weakness, and `pnpm audit` in CI and the weekly scan report it. Update versions by hand on
+# myBranch.
 version: 2
 updates:
   - package-ecosystem: npm
+    open-pull-requests-limit: 0
     directory: /
     schedule:
       interval: weekly
@@ -8,12 +13,12 @@ updates:
     # Same waiting period as minimumReleaseAge in pnpm-workspace.yaml (SEC-SC-2).
     cooldown:
       default-days: 7
-    open-pull-requests-limit: 10
     groups:
       dev-tools:
         dependency-type: development
         update-types: [minor, patch]
   - package-ecosystem: github-actions
+    open-pull-requests-limit: 0
     directory: /
     schedule:
       interval: weekly
@@ -22,6 +27,7 @@ updates:
       default-days: 7
   # Base images of the Mode A containers (pinned by digest in deploy/mode-a/Dockerfile).
   - package-ecosystem: docker
+    open-pull-requests-limit: 0
     directory: /deploy/mode-a
     schedule:
       interval: weekly
