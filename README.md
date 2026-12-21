@@ -70,8 +70,15 @@ Local development on Windows with Laragon. Made-up data only: production data is
     pnpm --filter @eirs/worker job audit-verify   # recomputes every chain; exit code 1 on a problem
     ```
 
-    `pnpm --filter @eirs/worker dev` runs them on their schedule (00:30 and 01:30 Philippine time, clean-up hourly).
+    `pnpm --filter @eirs/worker dev` runs them on their schedule (00:30 and 01:30 Philippine time, clean-up hourly). Any scheduled job can be run at once by name; run `job` with no name for the list.
 11. Run `pnpm dev`: it starts the API (port 3000), the worker and the screens (port `WEB_PORT` from `.env`, 5173 unless you change it; change it if another program uses 5173). Open that address, for example http://localhost:5173, open the invite link from step 9, set a password, then sign in and set up the authenticator. If another project's dev server already uses port 5173, stop it first: the screens must run on http://localhost:5173, the origin the API accepts.
+
+### Testing by hand
+
+- Use the normal database (`DB_NAME`). `pnpm test:db` works in `DB_TEST_NAME` and changes what is there, so keep nothing of your own in it.
+- Before the first invoice, set the company's EIS certificate number (Settings → Company) to `BIR_ACCREDITATION_ID` from `.env`: the fake BIR accepts no other.
+- Invite and reset links come by email: read them in Mailpit, http://localhost:8025. On the authenticator set-up screen, "Cannot scan?" shows the key to type in.
+- Open the screens as `localhost`, never `127.0.0.1`: the API checks where a request comes from.
 
 ## Local addresses
 

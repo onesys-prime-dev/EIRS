@@ -57,7 +57,9 @@ export function BirBadge() {
     >
       {l.text}
       {q.data.waiting > 0 ? ` · ${q.data.waiting} waiting` : ''}
-      {q.data.failed > 0 ? ` · ${q.data.failed} need action` : ''}
+      {q.data.failed > 0
+        ? ` · ${q.data.failed} ${q.data.failed === 1 ? 'needs' : 'need'} action`
+        : ''}
     </Link>
   );
 }

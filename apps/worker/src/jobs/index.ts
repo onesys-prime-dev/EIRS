@@ -16,21 +16,24 @@ import { runFieldKeyRotate } from './field-key-rotate.js';
 import { runLicenseCheck } from './license-check.js';
 import { runWebhookDeliver } from './webhook-deliver.js';
 
-export type JobName =
-  | 'audit-anchor'
-  | 'audit-verify'
-  | 'cleanup'
-  | 'webhook-deliver'
-  | 'field-key-rotate'
-  | 'license-check'
-  | 'backup-check'
-  | 'system-audit'
-  | 'cert-check'
-  | 'key-age'
-  | 'bir-send'
-  | 'bir-result'
-  | 'bir-health'
-  | 'queue-age-alerts';
+/** Every job: the worker schedules them, and each can be run by hand (run-once.ts). */
+export const JOB_NAMES = [
+  'audit-anchor',
+  'audit-verify',
+  'cleanup',
+  'webhook-deliver',
+  'field-key-rotate',
+  'license-check',
+  'backup-check',
+  'system-audit',
+  'cert-check',
+  'key-age',
+  'bir-send',
+  'bir-result',
+  'bir-health',
+  'queue-age-alerts',
+] as const;
+export type JobName = (typeof JOB_NAMES)[number];
 
 /** One context per process, so BIR logins are reused between runs. */
 const contexts = new WeakMap<WorkerConfig, BirContext>();
