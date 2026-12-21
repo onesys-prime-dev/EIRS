@@ -169,15 +169,8 @@ export class PasskeysService {
           name,
         },
       });
-      await this.audit.record(tx, {
-        companyId: null,
-        module: 'auth',
-        action: 'auth.passkey_added',
-        entityType: 'user',
-        entityId: a.user.id,
-        after: { passkeyId: id, name },
-      });
     });
+    await this.audit.account(this.db, 'auth.passkey_added', a.user.id, { passkeyId: id, name });
     await this.mail.send(
       a.user.email,
       'EIRS: a passkey was added',
@@ -190,15 +183,8 @@ export class PasskeysService {
     await this.db.$transaction(async (tx) => {
       const r = await tx.webauthnCredential.deleteMany({ where: { id, userId: a.user.id } });
       if (r.count !== 1) throw new AppError('NOT_FOUND');
-      await this.audit.record(tx, {
-        companyId: null,
-        module: 'auth',
-        action: 'auth.passkey_removed',
-        entityType: 'user',
-        entityId: a.user.id,
-        after: { passkeyId: id },
-      });
     });
+    await this.audit.account(this.db, 'auth.passkey_removed', a.user.id, { passkeyId: id });
     await this.mail.send(
       a.user.email,
       'EIRS: a passkey was removed',

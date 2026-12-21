@@ -81,7 +81,7 @@ export class AuthService {
           this.unknownFails.delete(k);
         }
       }
-      await this.auditPlatform('auth.login_failed', null, { email });
+      await this.audit.account(this.db, 'auth.login_failed', user?.id ?? null, { email });
       throw new AppError(count >= this.cfg.lockoutAttempts ? 'AUTH_LOCKED' : 'AUTH_INVALID');
     }
 
@@ -99,7 +99,9 @@ export class AuthService {
           ? { failedLogins: 0, lockedUntil: new Date(now + this.cfg.lockoutMs) }
           : { failedLogins: fails },
       });
-      await this.auditPlatform(lock ? 'auth.locked' : 'auth.login_failed', user.id, { email });
+      await this.audit.account(this.db, lock ? 'auth.locked' : 'auth.login_failed', user.id, {
+        email,
+      });
       if (lock) {
         await this.mail.send(
           user.email,
@@ -119,7 +121,7 @@ export class AuthService {
       mfaPassed: false,
       ...this.meta(),
     });
-    await this.auditPlatform('auth.password_ok', user.id, null);
+    await this.audit.account(this.db, 'auth.password_ok', user.id, null);
     const passkey = (await this.db.webauthnCredential.count({ where: { userId: user.id } })) > 0;
     return {
       cookie,
@@ -172,14 +174,8 @@ export class AuthService {
           codeHash: recoveryCodeHash(this.cfg.pepper, c),
         })),
       });
-      await this.audit.record(tx, {
-        companyId: null,
-        module: 'auth',
-        action: 'auth.mfa_enabled',
-        entityType: 'user',
-        entityId: user.id,
-      });
     });
+    await this.audit.account(this.db, 'auth.mfa_enabled', user.id);
     await this.mail.send(
       user.email,
       'EIRS: two-step verification turned on',
@@ -229,7 +225,7 @@ export class AuthService {
     }
     const step = await checkTotp(secret, code, null);
     if (step === null) {
-      await this.auditPlatform('auth.mfa_change_failed', user.id, null);
+      await this.audit.account(this.db, 'auth.mfa_change_failed', user.id, null);
       throw new AppError('AUTH_MFA_INVALID', 'code');
     }
     const codes = newRecoveryCodes();
@@ -246,14 +242,8 @@ export class AuthService {
           codeHash: recoveryCodeHash(this.cfg.pepper, c),
         })),
       });
-      await this.audit.record(tx, {
-        companyId: null,
-        module: 'auth',
-        action: 'auth.mfa_changed',
-        entityType: 'user',
-        entityId: user.id,
-      });
     });
+    await this.audit.account(this.db, 'auth.mfa_changed', user.id);
     await this.sessions.revokeAllForUser(user.id, a.sessionHash);
     await this.mail.send(
       user.email,
@@ -283,7 +273,7 @@ export class AuthService {
         user.mfaLastStep,
       );
       if (step === null) {
-        await this.auditPlatform('auth.mfa_failed', user.id, null);
+        await this.audit.account(this.db, 'auth.mfa_failed', user.id, null);
         throw new AppError('AUTH_MFA_INVALID', 'code');
       }
       // Conditional update: two requests with the same code cannot both pass.
@@ -302,10 +292,10 @@ export class AuthService {
         data: { usedAt: new Date() },
       });
       if (r.count !== 1) {
-        await this.auditPlatform('auth.mfa_failed', user.id, { recoveryCode: true });
+        await this.audit.account(this.db, 'auth.mfa_failed', user.id, { recoveryCode: true });
         throw new AppError('AUTH_MFA_INVALID', 'recoveryCode');
       }
-      await this.auditPlatform('auth.recovery_code_used', user.id, null);
+      await this.audit.account(this.db, 'auth.recovery_code_used', user.id, null);
       await this.mail.send(
         user.email,
         'EIRS: a recovery code was used',
@@ -324,7 +314,7 @@ export class AuthService {
     if (!user.mfaEnabledAt)
       throw new AppError('AUTH_MFA_REQUIRED', undefined, 'Set up two-step verification first.');
     if (!(await this.passkeys.verify(response, 'login'))) {
-      await this.auditPlatform('auth.mfa_failed', user.id, { passkey: true });
+      await this.audit.account(this.db, 'auth.mfa_failed', user.id, { passkey: true });
       throw new AppError('AUTH_MFA_INVALID', undefined, 'The passkey was not accepted. Try again.');
     }
     return this.passMfa();
@@ -355,7 +345,7 @@ export class AuthService {
       this.meta(),
     );
     await this.db.user.update({ where: { id: a.user.id }, data: { lastLoginAt: new Date() } });
-    await this.auditPlatform('auth.login', a.user.id, null);
+    await this.audit.account(this.db, 'auth.login', a.user.id, null);
     return { cookie, csrfToken: this.csrf(s.csrfSecret) };
   }
 
@@ -373,12 +363,12 @@ export class AuthService {
           )
         : null;
     if (step === null) {
-      await this.auditPlatform('auth.step_up_failed', user.id, null);
+      await this.audit.account(this.db, 'auth.step_up_failed', user.id, null);
       throw new AppError('AUTH_INVALID');
     }
     await this.db.user.update({ where: { id: user.id }, data: { mfaLastStep: step } });
     await this.sessions.markStepUp(a.sessionHash);
-    await this.auditPlatform('auth.step_up', user.id, null);
+    await this.audit.account(this.db, 'auth.step_up', user.id, null);
   }
 
   /** Step-up with the password and a passkey. */
@@ -387,17 +377,17 @@ export class AuthService {
     const user = await this.db.user.findUniqueOrThrow({ where: { id: a.user.id } });
     const okPw = user.passwordHash ? await verifyPassword(user.passwordHash, password) : false;
     if (!(okPw && (await this.passkeys.verify(response, 'step_up')))) {
-      await this.auditPlatform('auth.step_up_failed', user.id, { passkey: true });
+      await this.audit.account(this.db, 'auth.step_up_failed', user.id, { passkey: true });
       throw new AppError('AUTH_INVALID');
     }
     await this.sessions.markStepUp(a.sessionHash);
-    await this.auditPlatform('auth.step_up', user.id, { passkey: true });
+    await this.audit.account(this.db, 'auth.step_up', user.id, { passkey: true });
   }
 
   async logout(): Promise<void> {
     const a = auth();
     await this.sessions.revoke(a.sessionHash);
-    await this.auditPlatform('auth.logout', a.user.id, null);
+    await this.audit.account(this.db, 'auth.logout', a.user.id, null);
   }
 
   // ───────── passwords, invites, reset ─────────
@@ -414,7 +404,7 @@ export class AuthService {
       data: { passwordHash: await hashPassword(next), passwordChangedAt: new Date() },
     });
     await this.sessions.revokeAllForUser(user.id, a.sessionHash);
-    await this.auditPlatform('auth.password_changed', user.id, null);
+    await this.audit.account(this.db, 'auth.password_changed', user.id, null);
     await this.mail.send(
       user.email,
       'EIRS: your password was changed',
@@ -475,7 +465,7 @@ export class AuthService {
         ...(name ? { name } : {}),
       },
     });
-    await this.auditPlatform('auth.invite_accepted', user.id, null);
+    await this.audit.account(this.db, 'auth.invite_accepted', user.id, null);
   }
 
   /** Always succeeds from the caller's view (no hint whether the email exists). */
@@ -488,7 +478,7 @@ export class AuthService {
       'EIRS: reset your password',
       `Use this link within 30 minutes to choose a new password:\n${this.cfg.appOrigin}/password/reset#${token}\n\nIf you did not ask for this, ignore this email.`,
     );
-    await this.auditPlatform('auth.reset_requested', user.id, null);
+    await this.audit.account(this.db, 'auth.reset_requested', user.id, null);
   }
 
   async resetPassword(token: string, password: string): Promise<void> {
@@ -510,31 +500,11 @@ export class AuthService {
       },
     });
     await this.sessions.revokeAllForUser(user.id);
-    await this.auditPlatform('auth.password_reset', user.id, null);
+    await this.audit.account(this.db, 'auth.password_reset', user.id, null);
     await this.mail.send(
       user.email,
       'EIRS: your password was reset',
       'Your EIRS password was reset and all sessions were ended. If this was not you, tell your administrator at once.',
-    );
-  }
-
-  /** Sign-in events belong to no company: they go to the platform chain. */
-  private async auditPlatform(
-    action: string,
-    userId: string | null,
-    after: Record<string, unknown> | null,
-  ): Promise<void> {
-    await this.db.$transaction((tx) =>
-      this.audit.record(tx, {
-        companyId: null,
-        module: 'auth',
-        action,
-        entityType: 'user',
-        entityId: userId,
-        actorId: userId,
-        actorName: userId ? `user ${userId}` : 'anonymous',
-        after,
-      }),
     );
   }
 }

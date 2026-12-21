@@ -67,7 +67,7 @@ describe('changing the authenticator', () => {
     expect(Buffer.from(after.mfaSecret!).equals(Buffer.from(before.mfaSecret!))).toBe(false);
     expect(
       await prisma.auditLog.count({
-        where: { actorId: u.id, action: 'auth.mfa_changed' },
+        where: { actorId: u.id, action: 'auth.mfa_changed', companyKey: 'platform' },
       }),
     ).toBe(1);
     // Other sessions ended; this one goes on.

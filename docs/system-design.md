@@ -526,6 +526,7 @@ The package is stored encrypted at rest. It downloads over an authenticated link
 - Before and after values hide encrypted fields (`"tin": "[encrypted]"`) and secrets.
 - Events covered: specifications 9.5 (logins, failed logins, every document action including print and download, master data changes, tax, users, roles, settings, exports, transmissions, backups, restores, version changes), plus API calls by API clients and support grants.
 - Platform events (Mode B staff) use a platform chain (`company_id` null).
+- Account events (sign-in, failed sign-in, lock, sign-out, password and two-step changes) belong to no company: they go to the platform chain and are copied into the chain of every company the account actively belongs to, so its administrator sees them.
 - Anchoring and verification: SEC-AL-3; the auditor screen has "Verify chain" with the result.
 
 ## 13. Deployment
