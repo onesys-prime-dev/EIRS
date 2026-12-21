@@ -888,3 +888,23 @@ describe('discounted sales (D-006)', () => {
     }
   });
 });
+
+describe('a changed company setting reaches the worker (D-003)', () => {
+  it('signs in with the new EIS certificate number without a restart', async () => {
+    const f = await makeCompany();
+    const load = () =>
+      db.company.findUniqueOrThrow({
+        where: { id: f.companyId },
+        select: { id: true, eisCertNumber: true, birEnvironment: true, sandboxOf: true },
+      });
+    const first = (await ctx.clientFor(await load()))!.client;
+    await first.login(true);
+    expect((await ctx.clientFor(await load()))!.client).toBe(first); // the login is reused
+
+    // The fake BIR knows no application under this number, so a sign-in with it is refused.
+    await db.company.update({ where: { id: f.companyId }, data: { eisCertNumber: '99990000' } });
+    const second = (await ctx.clientFor(await load()))!.client;
+    expect(second).not.toBe(first);
+    await expect(second.login(true)).rejects.toThrow();
+  });
+});

@@ -85,8 +85,9 @@ export class BirContext {
     if (cred.validTo && cred.validTo.getTime() < this.now().getTime()) {
       throw new BirError('The BIR credential has expired', 'config');
     }
-    // Same credential and address → same client, so the login is reused.
-    const key = `${company.id}:${company.birEnvironment}:${cred.version}:${baseUrl}`;
+    // Same credential, address and certificate number → same client, so the login is reused. The
+    // number is sent with every call, so a corrected one must make a new client.
+    const key = `${company.id}:${company.birEnvironment}:${cred.version}:${company.eisCertNumber}:${baseUrl}`;
     let client = this.clients.get(key);
     if (!client) {
       const cfg = this.configFor(company, cred, baseUrl);
