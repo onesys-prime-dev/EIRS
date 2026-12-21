@@ -55,7 +55,7 @@ async function computeCredit(db: Reader, invoiceId: string, requested: MemoInput
   const { items, claims, ...header } = invoice;
   if (!invoiceUnchanged(header, items, claims)) {
     throw new AppError(
-      'INTERNAL',
+      'DOCUMENT_CHANGED',
       undefined,
       'This invoice record does not match what was issued. Contact support.',
     );

@@ -353,7 +353,7 @@ Sales lists and summaries read invoices and memos. An invoice counts on its sale
 - A reprint is marked **"REPRINT"**.
 - Supplementary documents print **"THIS DOCUMENT IS NOT VALID FOR CLAIM OF INPUT TAX"**.
 - PDF metadata dates are set to the issue time, so re-rendering gives the same bytes. The PDF's SHA-256 is stored in `document_files`.
-- The original is drawn on the first download or email and stored under `DOCUMENT_DIR`, outside any web folder. The first download serves it; later downloads are drawn again with "REPRINT", and cancelled invoices with "CANCELLED". Downloads and emails are audited.
+- The original is drawn on the first download or email and stored under `DOCUMENT_DIR`, outside any web folder. The first download serves it; later downloads are drawn again with "REPRINT", and cancelled invoices with "CANCELLED". Downloads and emails are audited. A record that no longer matches its fingerprint, or a stored file that cannot be drawn again byte for byte, is refused (`409 DOCUMENT_CHANGED`) and raises an alert.
 - A stored file that is missing or altered is drawn again and accepted only if it is byte for byte the same. A later layout change cannot reproduce old files, so the document folder is part of the backups.
 - The layout is in `packages/documents/src/invoice-pdf.ts`, kept apart because BIR's final field list is still to confirm (specifications 9.2).
 

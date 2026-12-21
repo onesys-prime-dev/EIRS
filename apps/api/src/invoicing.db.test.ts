@@ -328,6 +328,33 @@ describe('cancellation', () => {
 });
 
 describe('PDF and email', () => {
+  it('refuses the PDF of a record that was changed, and raises a SEV-1 alert', async () => {
+    const real = await issue(admin, await draft(admin, A.branchId));
+    // Issued rows cannot be altered, so a copy with a fingerprint that does not fit stands in.
+    const row = await prisma.invoice.findUniqueOrThrow({ where: { id: real } });
+    const forged = uuidv7();
+    await prisma.invoice.create({
+      data: {
+        ...row,
+        id: forged,
+        serialNumber: 900_001n,
+        serialNo: 'INV-FORGED',
+        contentHash: Buffer.alloc(32, 9),
+      },
+    });
+    for (let i = 0; i < 2; i++) {
+      const r = await admin.req('GET', `/api/invoices/${forged}/pdf`);
+      expect([r.status, errorCode(r)]).toEqual([409, 'DOCUMENT_CHANGED']);
+    }
+    const alerts = await prisma.alert.findMany({
+      where: { companyId: A.id, dedupeKey: `content_changed:invoice:${forged}` },
+    });
+    expect(alerts.map((a) => a.severity)).toEqual(['SEV1']);
+    expect(
+      await prisma.auditLog.count({ where: { entityId: forged, action: 'invoice.pdf' } }),
+    ).toBe(0);
+  });
+
   it('stores the original outside the web root; later copies are marked and audited', async () => {
     const id = await issue(admin, await draft(admin, A.branchId));
     const first = await admin.download(`/api/invoices/${id}/pdf`);

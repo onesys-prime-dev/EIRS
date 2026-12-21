@@ -46,6 +46,10 @@ export const ERRORS = {
     status: 409,
     message: 'BIR has already received this document. Issue a credit memo instead.',
   },
+  DOCUMENT_CHANGED: {
+    status: 409,
+    message: 'This record does not match what was issued. Contact support.',
+  },
   BIR_NOT_CONFIGURED: { status: 409, message: 'BIR sending is not set up for this company.' },
   API_KEY_INVALID: { status: 401, message: 'The API key is not valid.' },
   ACTION_NOT_ALLOWED: { status: 403, message: 'This API key is not allowed to do that.' },

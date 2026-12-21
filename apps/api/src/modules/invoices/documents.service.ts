@@ -33,16 +33,13 @@ export interface StoredDocument {
   id: string;
   issuedAt: Date;
   cancelled: boolean;
+  /** False when the record no longer matches what was issued. */
+  intact: boolean;
   draw(stamps: Stamps): Promise<Buffer>;
 }
 
 const money = (v: { toFixed(places: number): string }) => v.toFixed(2);
-const changed = () =>
-  new AppError(
-    'INTERNAL',
-    undefined,
-    'This record does not match what was issued. Contact support.',
-  );
+const changed = () => new AppError('DOCUMENT_CHANGED');
 
 @Injectable()
 export class DocumentsService {
@@ -73,6 +70,11 @@ export class DocumentsService {
         { event: 'invoice_changed', severity: 'SEV1', companyId: actor.companyId, invoiceId: id },
         'security',
       );
+      await this.alert(db, actor, 'content_changed', 'SEV1', `invoice:${id}`, {
+        message: `Invoice ${header.serialNo} no longer matches what was issued. Do not use it; contact support.`,
+        documentType: 'invoice',
+        documentId: id,
+      });
     }
     const eisDocuments = await db.eisDocument.findMany({
       where: { documentType: 'invoice', documentId: id },
@@ -116,12 +118,44 @@ export class DocumentsService {
         { event: 'memo_changed', severity: 'SEV1', companyId: actor.companyId, memoId: id },
         'security',
       );
+      await this.alert(db, actor, 'content_changed', 'SEV1', `memo:${id}`, {
+        message: `Credit memo ${memo.serialNo} no longer matches what was issued. Do not use it; contact support.`,
+        documentType: 'memo',
+        documentId: id,
+      });
     }
     const eisDocuments = await db.eisDocument.findMany({
       where: { documentType: 'memo', documentId: id },
       orderBy: { transClass: 'asc' },
     });
     return { memo, items, invoice, eisDocuments, unchanged: own && invoice.unchanged };
+  }
+
+  /** Tells the company, once for each document and kind of damage. */
+  private async alert(
+    db: TenantClient,
+    actor: Actor,
+    type: 'content_changed' | 'document_file_damaged',
+    severity: 'SEV1' | 'SEV2',
+    key: string,
+    what: { message: string; documentType: DocumentType; documentId: string },
+  ): Promise<void> {
+    const { message, ...detail } = what;
+    await db.alert.createMany({
+      data: [
+        {
+          id: uuidv7(),
+          companyId: actor.companyId,
+          type,
+          severity,
+          message,
+          detail,
+          dedupeKey: `${type}:${key}`,
+          createdAt: new Date(),
+        },
+      ],
+      skipDuplicates: true,
+    });
   }
 
   open(companyId: string, table: string, column: string, rowId: string, value: Uint8Array): string {
@@ -232,6 +266,7 @@ export class DocumentsService {
     return {
       type: 'invoice',
       id: doc.header.id,
+      intact: doc.unchanged,
       issuedAt: doc.header.issuedAt,
       cancelled: doc.header.status === 'cancelled',
       draw: async (stamps) => {
@@ -246,6 +281,7 @@ export class DocumentsService {
     return {
       type: 'memo',
       id: m.id,
+      intact: doc.unchanged,
       issuedAt: m.issuedAt,
       cancelled: m.status === 'cancelled',
       draw: async (stamps) => {
@@ -297,6 +333,8 @@ export class DocumentsService {
    * One download: the first is the original, every later one is marked REPRINT. Audited.
    */
   async download(db: TenantClient, actor: Actor, file: StoredDocument): Promise<Buffer> {
+    // Refused before anything is recorded: a download that cannot happen is not in the trail.
+    if (!file.intact) throw changed();
     // Stored before the download is recorded: a failed render must not use up the original.
     // It is stored even when this request prints a marked copy.
     const original = await this.original(db, actor, file);
@@ -345,7 +383,16 @@ export class DocumentsService {
           { event: 'document_file_mismatch', severity: 'SEV2', documentId: doc.id },
           'security',
         );
-        throw new AppError('INTERNAL', undefined, 'The stored PDF is damaged. Contact support.');
+        await this.alert(db, actor, 'document_file_damaged', 'SEV2', doc.id, {
+          message: 'A stored PDF no longer matches what was first made. Contact support.',
+          documentType: doc.type,
+          documentId: doc.id,
+        });
+        throw new AppError(
+          'DOCUMENT_CHANGED',
+          undefined,
+          'The stored PDF is damaged. Contact support.',
+        );
       }
       await writeSafely(file, again);
       return again;
