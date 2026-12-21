@@ -6,7 +6,8 @@ import { AppError } from '@eirs/shared';
  * Password hashing (SEC-AU-1): Argon2id, m = 19 MiB, t = 2, p = 1 (OWASP minimum); the encoded
  * hash carries its parameters, so they can be raised later and old hashes still verify.
  * Rules (SEC-AU-2, NIST SP 800-63B-4): 12–128 characters, any characters, no forced mixes,
- * refused if on the common-password list or containing the user's email or name.
+ * refused if on the common-password list or containing the user's email, name, or any part of the
+ * name (first name, surname) of four characters or more.
  */
 const ARGON = {
   algorithm: 2 /* Argon2id */,
@@ -52,10 +53,9 @@ export function checkPasswordRules(password: string, user: { email: string; name
     throw new AppError('PASSWORD_WEAK', 'password', 'This password is too common. Choose another.');
   }
   const local = user.email.split('@')[0]?.toLowerCase() ?? '';
-  if (
-    (local.length >= 4 && lower.includes(local)) ||
-    (user.name && user.name.length >= 4 && lower.includes(user.name.toLowerCase()))
-  ) {
+  const name = normalizePassword(user.name ?? '').toLowerCase();
+  const banned = [local, name, ...name.split(/[^\p{L}\p{M}\p{N}]+/u)];
+  if (banned.some((word) => [...word].length >= 4 && lower.includes(word))) {
     throw new AppError(
       'PASSWORD_WEAK',
       'password',
