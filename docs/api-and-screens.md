@@ -126,7 +126,7 @@ Session cookie + CSRF header on changes. All responses `Cache-Control: no-store`
 | GET | `/api/reports/:report/file?…&format=pdf|xlsx` | `report.export` | The file; its SHA-256 is written to the audit trail |
 | GET | `/api/files/:id` | owner's permission | **Not built, and not needed so far:** the full export is downloaded through `/api/exports/:id/file` and report files through `/api/reports/:report/file`. Kept as the place for any later stored file |
 | GET | `/api/dashboard` | `invoice.view` (every company role) | Sales only with `sales.view`, BIR counts only with `transmission.view`; a cashier's branch limit applies |
-| GET | `/api/audit?from=&to=&actor=&action=&entityType=&entityId=` | `audit.view` | Dates are Manila days, both included; `actor` is a user id or part of a name or email |
+| GET | `/api/audit?from=&to=&actor=&action=&entity=&entityId=` | `audit.view` | Dates are Manila days, both included; `actor` is a user id or part of a name or email; `entity` is the kind of record (`entityType` also works) |
 | POST | `/api/audit/verify` | `audit.verify` | Starts a chain check; result shown on screen |
 | GET | `/api/transmissions` | `transmission.view` | E-documents, newest first; filter `status`, cursor paging (100). Default: everything not yet registered. Shows the last BIR answer |
 | POST | `/api/transmissions/:id/retry` | `transmission.retry` | `:id` is the e-document. Only `failed_needs_action`; not a cancelled document; audited; same unique ID |

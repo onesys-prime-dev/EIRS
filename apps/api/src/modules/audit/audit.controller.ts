@@ -16,6 +16,8 @@ const ListQuery = z
       .regex(/^\d{1,19}$/)
       .optional(),
     limit: z.coerce.number().int().min(1).max(100).default(50),
+    /** The kind of record. `entityType` is the older name for the same filter. */
+    entity: z.string().max(50).optional(),
     entityType: z.string().max(50).optional(),
     entityId: z.uuid().optional(),
     action: z.string().max(100).optional(),
@@ -40,12 +42,13 @@ export class AuditController {
   @RequirePermission('audit.view')
   async list(@Query(new ZodPipe(ListQuery)) q: z.infer<typeof ListQuery>) {
     const when = between(q.from, q.to);
+    const entity = q.entity ?? q.entityType;
     const rows = await this.tdb.get().auditLog.findMany({
       where: {
         ...(when ? { occurredAt: when } : {}),
         ...(q.actor ? { OR: [{ actorId: q.actor }, { actorName: { contains: q.actor } }] } : {}),
         ...(q.cursor ? { seq: { lt: BigInt(q.cursor) } } : {}),
-        ...(q.entityType ? { entityType: q.entityType } : {}),
+        ...(entity ? { entityType: entity } : {}),
         ...(q.entityId ? { entityId: q.entityId } : {}),
         ...(q.action ? { action: q.action } : {}),
       },

@@ -16,7 +16,7 @@ interface VerifyResult {
   reason?: string;
 }
 
-const NO_FILTER = { from: '', to: '', actor: '', action: '' };
+const NO_FILTER = { from: '', to: '', actor: '', action: '', entity: '' };
 
 /** Audit trail search and "Verify chain" (module 11; SEC-AL-2). Read-only. */
 export function AuditPage() {
@@ -92,6 +92,12 @@ export function AuditPage() {
             placeholder="for example user.invite"
             value={draft.action}
             onChange={set('action')}
+          />
+          <Field
+            label="Record"
+            placeholder="for example invoice"
+            value={draft.entity}
+            onChange={set('entity')}
           />
           <Button type="submit" variant="secondary">
             Filter

@@ -291,6 +291,16 @@ describe('company separation (SEC-AZ-3)', () => {
     expect(await list(`actor=${encodeURIComponent(adminB.email)}`)).toEqual([]);
 
     expect((await a.req('GET', '/api/audit?from=21-12-2026')).status).toBe(422);
+
+    // The name the documents promise, and the longer one that already worked.
+    for (const name of ['entity', 'entityType']) {
+      const only = await a.req('GET', `/api/audit?limit=100&${name}=company`);
+      expect(only.status, name).toBe(200);
+      const kinds = (only.body.items as { entityType: string }[]).map((i) => i.entityType);
+      expect(kinds.length, name).toBeGreaterThan(0);
+      expect(new Set(kinds), name).toEqual(new Set(['company']));
+    }
+    expect(await list('entity=no-such-record')).toEqual([]);
   });
 });
 
