@@ -118,6 +118,18 @@ export interface Me {
     role: string;
     branchId: string | null;
   }[];
+  /** Our own staff (Mode B): the platform role and what it may do. Null for client users. */
+  platform: { role: string; permissions: string[] } | null;
+  /** Set while staff are inside a client company through an approved support grant. */
+  support: {
+    grantId: string;
+    companyId: string;
+    companyName: string;
+    accessMode: string;
+    sandbox: boolean;
+    ticketRef: string;
+    endsAt: string;
+  } | null;
   activeCompanyId: string | null;
   role: string | null;
   branchId: string | null;

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router';
 import { errorText, post } from '../api';
-import { useCan, useMe, useResetCache, useVersion } from '../session';
+import { activeCompany, useCan, useMe, useResetCache, useVersion } from '../session';
 import { BirBadge } from '../pages/bir';
 import { Sidebar } from './Sidebar';
 import { Button, Dialog } from './ui';
@@ -90,7 +90,7 @@ export function Layout() {
 
   return (
     <div className="flex min-h-screen flex-col">
-      {data.memberships.find((m) => m.companyId === data.activeCompanyId)?.sandbox && (
+      {activeCompany(data)?.sandbox && (
         <p
           role="note"
           className="bg-red-700 px-4 py-1 text-center text-sm font-semibold text-white"
@@ -98,8 +98,7 @@ export function Layout() {
           TEST AREA: nothing made here is a real invoice.
         </p>
       )}
-      {data.memberships.find((m) => m.companyId === data.activeCompanyId)?.accessMode ===
-        'read_only' && (
+      {activeCompany(data)?.accessMode === 'read_only' && (
         <p role="note" className="bg-amber-100 px-4 py-1 text-center text-sm text-amber-900">
           {data.license === 'lapsed' ? 'The licence has lapsed. ' : ''}This company is read-only:
           you can view and export, but not make or change records.
@@ -123,7 +122,7 @@ export function Layout() {
             </select>
           </label>
         ) : (
-          <span className="text-sm">{data.memberships[0]?.companyName}</span>
+          <span className="text-sm">{activeCompany(data)?.companyName}</span>
         )}
         {switchError && <span className="text-sm text-red-700">{switchError}</span>}
         {can('invoice.view') && <BirBadge />}

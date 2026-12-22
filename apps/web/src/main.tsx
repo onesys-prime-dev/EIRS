@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { createBrowserRouter, Outlet, RouterProvider, useNavigate } from 'react-router';
 import { onSessionExpired } from './api';
 import { Layout } from './components/Layout';
+import { SupportBanner } from './components/support-banner';
 import { AuditPage } from './pages/audit';
 import {
   ChooseCompanyPage,
@@ -26,6 +27,15 @@ import { ExportPage } from './pages/export';
 import { LicensePage } from './pages/license';
 import { InvoicesPage } from './pages/invoices';
 import { MePage } from './pages/me';
+import {
+  BackupsPage,
+  CompaniesPage,
+  PlatformHome,
+  PlatformLayout,
+  ReleasePage,
+  StatusPage,
+  SupportPage,
+} from './pages/platform';
 import { MemosPage, MemoViewPage, NewMemoPage } from './pages/memos';
 import { ReplacementsPage } from './pages/replacements';
 import { ReportsPage } from './pages/reports';
@@ -34,7 +44,13 @@ import { ProductsPage } from './pages/products';
 import { TaxPage } from './pages/tax';
 import { UploadsPage } from './pages/uploads';
 import { UsersPage } from './pages/users';
-import { RequireCompany, RequirePermission, RequireSession } from './session';
+import {
+  RequireCompany,
+  RequirePermission,
+  RequirePlatformPermission,
+  RequireSession,
+  RequireStaff,
+} from './session';
 import './index.css';
 
 const queryClient = new QueryClient({
@@ -55,6 +71,16 @@ function Root() {
   return <Outlet />;
 }
 
+/** A session; staff inside a client's company are told so on every screen. */
+function SignedIn() {
+  return (
+    <>
+      <SupportBanner />
+      <RequireSession />
+    </>
+  );
+}
+
 function NotFound() {
   return <p className="p-6 text-sm">Page not found.</p>;
 }
@@ -71,9 +97,43 @@ const router = createBrowserRouter([
       { path: '/password/reset', element: <ResetPage /> },
       { path: '/invite', element: <InvitePage /> },
       {
-        element: <RequireSession />,
+        element: <SignedIn />,
         children: [
           { path: '/choose-company', element: <ChooseCompanyPage /> },
+          {
+            // Our own staff (Mode B). The API answers 404 to anyone else.
+            element: <RequireStaff />,
+            children: [
+              {
+                element: <PlatformLayout />,
+                children: [
+                  { path: '/platform', element: <PlatformHome /> },
+                  {
+                    element: <RequirePlatformPermission permission="platform.companies" />,
+                    children: [{ path: '/platform/companies', element: <CompaniesPage /> }],
+                  },
+                  {
+                    element: <RequirePlatformPermission permission="platform.status" />,
+                    children: [{ path: '/platform/status', element: <StatusPage /> }],
+                  },
+                  {
+                    element: <RequirePlatformPermission permission="platform.backups" />,
+                    children: [{ path: '/platform/backups', element: <BackupsPage /> }],
+                  },
+                  {
+                    element: (
+                      <RequirePlatformPermission permission="platform.support_grant.request" />
+                    ),
+                    children: [{ path: '/platform/support', element: <SupportPage /> }],
+                  },
+                  {
+                    element: <RequirePlatformPermission permission="platform.version" />,
+                    children: [{ path: '/platform/release', element: <ReleasePage /> }],
+                  },
+                ],
+              },
+            ],
+          },
           {
             element: <RequireCompany />,
             children: [

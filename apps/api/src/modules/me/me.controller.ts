@@ -103,7 +103,7 @@ export class MeController {
     const grantCompany = grant
       ? await this.db.company.findUnique({
           where: { id: grant.companyId },
-          select: { registeredName: true, tradeName: true },
+          select: { registeredName: true, tradeName: true, accessMode: true, sandboxOf: true },
         })
       : null;
     return {
@@ -137,6 +137,8 @@ export class MeController {
               grantId: grant.id,
               companyId: grant.companyId,
               companyName: grantCompany.tradeName ?? grantCompany.registeredName,
+              accessMode: await this.licenses.accessMode(grantCompany.accessMode),
+              sandbox: Boolean(grantCompany.sandboxOf),
               ticketRef: grant.ticketRef,
               endsAt: grant.endsAt,
             }

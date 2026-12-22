@@ -72,7 +72,7 @@ Session cookie + CSRF header on changes. All responses `Cache-Control: no-store`
 | POST | `/api/auth/step-up/passkey/options`, `/api/auth/step-up/passkey` | session | Password + passkey |
 | GET | `/api/me/passkeys` | session | |
 | POST, DELETE | `/api/me/passkeys/options`, `/api/me/passkeys[/:id]` | session (step-up) | Add or remove your own; emails you |
-| GET | `/api/me` | session | User, memberships, permissions, active company |
+| GET | `/api/me` | session | User, memberships, permissions, active company. For our staff also `platform` (role and permissions) and, inside a client's company under a support grant, `support` (company, its access mode, ticket, end time) |
 | POST | `/api/me/company` | session | Switch active company (rotates session) |
 | POST | `/api/me/password` | session | Ends other sessions |
 | POST | `/api/me/mfa/change`, `/api/me/mfa/change/confirm` | session (step-up) | Replace your authenticator: start returns a QR and a sealed 10-minute token; the secret changes only when a code from the new app is confirmed. New recovery codes shown once; other sessions ended; emails you |
@@ -157,7 +157,7 @@ Session cookie + CSRF header on changes. All responses `Cache-Control: no-store`
 | GET | `/api/version` | public | Name, version, release (item 10). (Earlier drafts called it `/api/system/version`) |
 | GET | `/api/health` | public | No details. Used by the container health checks and the installer. There is no separate `/ready` |
 
-### Platform (Mode B, `/api/platform`) — **API built; screens not built yet**
+### Platform (Mode B, `/api/platform`) — API and screens built
 For our own staff (`esp_admin`, `esp_support`). Every route answers **404 unless `EIRS_MODE=B`**, needs a signed-in staff member with two-step done, and checks one `platform.*` permission (no company is needed). Staff accounts are made with `pnpm --filter @eirs/api staff` (invite link; no company membership).
 
 | Method | Path | Permission | Notes |
@@ -287,7 +287,7 @@ All reports: screen + PDF + XLSX, software name and version in the footer, gener
 | | Data export | `/settings/export` | `export.full` | 8 |
 | | Licence (Mode A) | `/settings/license` | `license.manage` | 8 |
 | | General settings (thresholds, walk-in text, serial format) | `/settings/general` | `settings.manage` | 1 |
-| Platform (Mode B) | Companies; support grants; system status; backups; releases | `/platform/*` | Platform roles | 9 |
+| Platform (Mode B) | Companies (set up, change access); support access (ask, approve, go in, end); system status; backups; release. Staff land here after signing in. While inside a client's company by a grant, an amber bar names the company, the ticket and the end time, with a Leave button | `/platform/companies`, `/platform/status`, `/platform/support`, `/platform/backups`, `/platform/release` | Platform roles (each page its own `platform.*` permission) | 9 |
 
 **Screen rules:**
 - Actions the user lacks permission for are hidden, but the server still checks every one.

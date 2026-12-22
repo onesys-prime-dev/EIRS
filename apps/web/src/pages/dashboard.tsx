@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { get, type Dashboard, type DashboardDay } from '../api';
 import { roleName } from '../components/Layout';
 import { Card, ErrorBox, PageTitle, formatDateTime } from '../components/ui';
-import { useMe } from '../session';
+import { activeCompany, useMe } from '../session';
 
 /** For display only: the amounts themselves are worked out by the server. */
 const peso = (v: string) =>
@@ -106,7 +106,7 @@ function DailyChart({ days }: { days: DashboardDay[] }) {
 
 export function DashboardPage() {
   const me = useMe();
-  const company = me.data?.memberships.find((x) => x.companyId === me.data?.activeCompanyId);
+  const company = activeCompany(me.data);
   const q = useQuery({ queryKey: ['dashboard'], queryFn: () => get<Dashboard>('/api/dashboard') });
   const d = q.data;
 
