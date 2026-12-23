@@ -35,3 +35,6 @@ shellEmulator: true
 overrides:
   # GHSA-7589-6fvf-x4pw (ReDoS), via @prisma/config 7.10.1 which pins effect 3.20.0.
   'effect@<3.22.1': 3.22.6
+  # GHSA-f763-mv98-7rv9 (SQL injection under NO_BACKSLASH_ESCAPES), via the prisma CLI, which pins
+  # mysql2 3.24.4. Not used by the app (it talks to MySQL through mariadb); the scanners still flag it.
+  'mysql2@<3.25.0': 3.25.0
